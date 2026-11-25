@@ -151,6 +151,81 @@ class ControlFlowTest
         i lprint;
       $)
 
+    testIfTrueTrue
+      ($
+        "Test 4 - ifTrue: with true condition: " print;
+        (5 < 10) ifTrue:
+          ($
+            "condition was true" lprint;
+          $);
+      $)
+
+    testIfTrueFalse
+      ($
+        "Test 5 - ifTrue: with false condition: " print;
+        (5 > 10) ifTrue:
+          ($
+            "ERROR - block should not run" lprint;
+          $);
+        "block skipped as expected" lprint;
+      $)
+
+    testIfFalseFalse
+      ($
+        "Test 6 - ifFalse: with false condition: " print;
+        (5 > 10) ifFalse:
+          ($
+            "condition was false" lprint;
+          $);
+      $)
+
+    testIfFalseTrue
+      ($
+        "Test 7 - ifFalse: with true condition: " print;
+        (5 < 10) ifFalse:
+          ($
+            "ERROR - block should not run" lprint;
+          $);
+        "block skipped as expected" lprint;
+      $)
+
+    testWhileTrue
+      ($
+        var i integer; sum integer.
+        i <- 1;
+        sum <- 0;
+        ($ i < 6; $) whileTrue:
+          ($
+            sum <- sum + i;
+            i ++;
+          $);
+        "Test 8 - whileTrue: sum of 1..5 = " print;
+        sum lprint;
+      $)
+
+    testWhileFalse
+      ($
+        var i integer.
+        i <- 10;
+        ($ i > 15; $) whileFalse:
+          ($
+            i ++;
+          $);
+        "Test 9 - whileFalse: i runs 10 up to 16 = " print;
+        i lprint;
+      $)
+
+    testIfTrueVariable
+      ($
+        var flag boolean.
+        flag <- (3 < 5);
+        "Test 10 - ifTrue: on a boolean variable: " print;
+        flag ifTrue:
+          ($
+            "flag was true" lprint;
+          $);
+      $)
+
 endclass.
 
 class Main
@@ -168,6 +243,13 @@ class Main
         (ControlFlowTest new) testIncrement;
         (ControlFlowTest new) testDecrement;
         (ControlFlowTest new) testIncrementChain;
+        (ControlFlowTest new) testIfTrueTrue;
+        (ControlFlowTest new) testIfTrueFalse;
+        (ControlFlowTest new) testIfFalseFalse;
+        (ControlFlowTest new) testIfFalseTrue;
+        (ControlFlowTest new) testWhileTrue;
+        (ControlFlowTest new) testWhileFalse;
+        (ControlFlowTest new) testIfTrueVariable;
 
         "=====================================" print;
         "All control flow tests completed!" lprint;

@@ -70,6 +70,45 @@ OBJPTR eval(object,parameters,locals)
         }
 }
                 
+/* blockarg - consume the next expression element as a BLOCK argument for
+ * a control-flow form, WITHOUT evaluating it first (so the block runs only
+ * when the form decides it should).  If the element is not literally a
+ * block (e.g. a variable holding one), it is evaluated to obtain the
+ * block.  Advances *pexpr past the argument.  Returns the block object,
+ * or NULL (message printed) on error.
+ */
+static OBJPTR *blockarg(pexpr,parameters,locals,who)
+        LIST *pexpr;
+        OBJPTR *parameters[];
+        OBJPTR *locals;
+        char *who;
+{
+        LIST tmp;
+        OBJPTR *blk;
+
+        tmp = *pexpr;
+        if(((*pexpr)=NEXT(*pexpr)) == NULL) {
+                printf("missing block argument for %s\n",who);
+                FreeInstance(tmp);
+                return(NULL);
+        }
+        FreeInstance(tmp);
+        blk = (OBJPTR *)GetValPtr(*pexpr);
+        tmp = *pexpr;
+        *pexpr = NEXT(*pexpr);
+        FreeInstance(tmp);
+        if (blk != NULL && ClassSymbol(blk) != dBLOCK) {
+                blk = (OBJPTR *)eval(blk,parameters,locals);
+                if (blk != NULL && ClassSymbol(blk) == dADDR)
+                        blk = (OBJPTR *)eval(blk,parameters,locals);
+        }
+        if (blk == NULL || ClassSymbol(blk) != dBLOCK) {
+                printf("%s requires a block argument\n",who);
+                return(NULL);
+        }
+        return(blk);
+}
+
 OBJPTR evalexpr(expr,locals)
         LIST expr;
         OBJPTR *locals;  /* local vars environment  */
@@ -79,8 +118,12 @@ OBJPTR evalexpr(expr,locals)
         OBJPTR *parameters[MAXPARAMS],*newlocals[MAXLOCALS];
         OBJPTR *primarymsg;
         OBJPTR *subjaddr;   /* address of subject variable, for ++/-- */
+        OBJPTR *argblk;     /* block argument for control-flow forms */
+        OBJPTR *condblk;    /* condition block for whileTrue:/whileFalse: */
+        OBJPTR *cond;       /* current loop condition value */
         LIST tmp;
         int i,env;
+        int isTrueLoop;
 
 
         /* eval self to an object and assign to parameters[0] which     */
@@ -91,7 +134,29 @@ OBJPTR evalexpr(expr,locals)
         /* the environment is only changed when we enter a new          */
         /* class.                                                                                                       */
 
-        parameters[0]=eval(GetValPtr(expr),parameters,locals);
+        /* Special case: if the subject is a block and the first message is
+           whileTrue: or whileFalse:, keep the block UNEVALUATED so the
+           condition can be re-evaluated on each loop iteration. */
+        {
+                OBJPTR *subj;
+                LIST nxt;
+                OBJPTR *m;
+
+                subj = (OBJPTR *)GetValPtr(expr);
+                nxt  = NEXT(expr);
+                if (subj != NULL && nxt != NULL
+                    && ClassSymbol(subj) == dBLOCK) {
+                        m = (OBJPTR *)GetValPtr(nxt);
+                        if (m != NULL && m[STRPTR] != NULL
+                            && (strcmp((char *)m[STRPTR],"whileTrue:") == 0
+                             || strcmp((char *)m[STRPTR],"whileFalse:") == 0))
+                                parameters[0] = subj;  /* keep the block */
+                        else
+                                parameters[0] = eval(subj,parameters,locals);
+                }
+                else
+                        parameters[0] = eval(subj,parameters,locals);
+        }
         tmp = expr;
         expr = NEXT(expr);  /* strip off subject */
         FreeInstance(tmp);
@@ -131,6 +196,89 @@ OBJPTR evalexpr(expr,locals)
                                 return(NULL);
                         }
                         class = GetClass(parameters[0]);
+                }
+
+                /* refresh the receiver's class symbol after a possible
+                   address dereference above */
+                classym = ClassSymbol(parameters[0]);
+
+                /* ---- block-based control flow (evaluator built-ins) ----
+                   ifTrue: / ifFalse: take a boolean receiver and a block
+                   argument; the block runs only when the condition matches.
+                   whileTrue: / whileFalse: take a condition BLOCK receiver
+                   (re-evaluated each iteration, Smalltalk-style) and a
+                   body block argument.                                   */
+                if (strcmp((char *)primarymsg[STRPTR],"ifTrue:") == 0
+                 || strcmp((char *)primarymsg[STRPTR],"ifFalse:") == 0) {
+                        int wantTrue =
+                          (strcmp((char *)primarymsg[STRPTR],"ifTrue:") == 0);
+
+                        if (parameters[0] == NULL
+                            || ClassSymbol(parameters[0]) != dBOOLEAN) {
+                                printf("%s receiver must be a boolean\n",
+                                        wantTrue ? "ifTrue:" : "ifFalse:");
+                                return(NULL);
+                        }
+                        if ((argblk = blockarg(&expr,parameters,locals,
+                                        wantTrue ? "ifTrue:" : "ifFalse:"))
+                                        == NULL)
+                                return(NULL);
+                        if ((*((BOOLEAN *)parameters[0])) ? wantTrue
+                                                         : !wantTrue)
+                                parameters[0] =
+                                        (OBJPTR *)eval(argblk,parameters,
+                                                       locals);
+                        /* otherwise the boolean itself is the result */
+                        continue;
+                }
+                if (strcmp((char *)primarymsg[STRPTR],"whileTrue:") == 0
+                 || strcmp((char *)primarymsg[STRPTR],"whileFalse:") == 0) {
+                        isTrueLoop =
+                          (strcmp((char *)primarymsg[STRPTR],"whileTrue:")
+                                        == 0);
+
+                        if (parameters[0] == NULL
+                            || ClassSymbol(parameters[0]) != dBLOCK) {
+                                printf("%s receiver must be a condition"
+                                       " block, e.g. ($ i < 10; $) %s"
+                                       " ($ ... $)\n",
+                                        isTrueLoop ? "whileTrue:"
+                                                   : "whileFalse:",
+                                        isTrueLoop ? "whileTrue:"
+                                                   : "whileFalse:");
+                                return(NULL);
+                        }
+                        condblk = parameters[0];
+                        if ((argblk = blockarg(&expr,parameters,locals,
+                                        isTrueLoop ? "whileTrue:"
+                                                   : "whileFalse:"))
+                                        == NULL)
+                                return(NULL);
+                        for(;;) {
+                                cond = (OBJPTR *)eval(condblk,parameters,
+                                                      locals);
+                                if (cond == NULL) {
+                                        printf("loop condition evaluated"
+                                               " to NULL\n");
+                                        return(NULL);
+                                }
+                                if (ClassSymbol(cond) == dADDR)
+                                        cond = (OBJPTR *)eval(cond,
+                                                        parameters,locals);
+                                if (cond == NULL
+                                    || ClassSymbol(cond) != dBOOLEAN) {
+                                        printf("loop condition must be a"
+                                               " boolean\n");
+                                        return(NULL);
+                                }
+                                if (isTrueLoop
+                                    ? (*((BOOLEAN *)cond) == 0)
+                                    : (*((BOOLEAN *)cond) != 0))
+                                        break;  /* condition no longer holds */
+                                (void)eval(argblk,parameters,locals);
+                        }
+                        parameters[0] = cond;  /* final condition value */
+                        continue;
                 }
                 if ((methodtemplate = findprimary(class,primarymsg[STRPTR],
                                                   &methodblock,env)) == NULL) {
@@ -195,8 +343,20 @@ OBJPTR evalblock(block,parameters,locals)
         int ExprPtr;
         OBJPTR result;
 
+        result = NULL;
         for(ExprPtr=2; ExprPtr < (int)block[0] + 2; ExprPtr++) {
-                result = eval(block[ExprPtr],parameters,locals);
+                OBJPTR *e = (OBJPTR *)block[ExprPtr];
+                /* Skip the implicit 'return self' expression that
+                   statements() appends to every block: evaluating it
+                   would clobber the result of the last user statement
+                   (the 'self' symbol is not bound to the receiver in
+                   this implementation).  It is recognizable as the
+                   two-slot _expr [dSELF, NULL].  Blocks with an
+                   explicit 'return' never get it appended. */
+                if (e != NULL && ClassSymbol(e) == dEXPR
+                    && e[0] == dSELF && e[1] == NULL)
+                        continue;
+                result = eval(e,parameters,locals);
         }
         return(result);
 }
