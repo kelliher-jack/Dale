@@ -78,6 +78,7 @@ OBJPTR evalexpr(expr,locals)
         OBJPTR *methodtemplate,*methodblock,*class,*classym;
         OBJPTR *parameters[MAXPARAMS],*newlocals[MAXLOCALS];
         OBJPTR *primarymsg;
+        OBJPTR *subjaddr;   /* address of subject variable, for ++/-- */
         LIST tmp;
         int i,env;
 
@@ -98,6 +99,7 @@ OBJPTR evalexpr(expr,locals)
         /* single object expressions (return the object) */
         while (expr != NULL) {
                 primarymsg = GetValPtr(expr);
+                subjaddr = NULL;  /* no variable address for this message yet */
                 class = GetClass(parameters[0]);
                 classym = ClassSymbol(parameters[0]);
                 if(classym == dCLASS) {
@@ -115,7 +117,9 @@ OBJPTR evalexpr(expr,locals)
                 }
                 else if (classym == dADDR) {
                         OBJPTR *address;
-                    /* eval object at that address */
+                    /* eval object at that address; remember the address
+                       so ++/-- can write their result back in place */
+                        subjaddr = parameters[0];
                         address = parameters[0][0];
                         if(*address == NULL) {
                                 printf("unbound variable\n");
@@ -168,6 +172,16 @@ OBJPTR evalexpr(expr,locals)
                                 newlocals[i] = NULL;
                         parameters[0] = eval(methodblock,parameters,newlocals);
                 }
+
+                /* ++/-- sent to a variable: write the new value back
+                   into the variable's slot (in-place update) */
+                if (subjaddr != NULL && parameters[0] != NULL
+                    && (strcmp(primarymsg[STRPTR],"++") == 0
+                     || strcmp(primarymsg[STRPTR],"--") == 0)) {
+                        OBJPTR *slot;
+                        slot = (OBJPTR *)subjaddr[0];
+                        *slot = parameters[0];
+                }
         }
         return(parameters[0]);
 }
@@ -217,3 +231,4 @@ OBJPTR findprimary(aClass,PrimaryMsg,rtnblock,env)
         if(super[OBJPR] == NULL) return(NULL);
         return(findprimary(super[OBJPR],PrimaryMsg,rtnblock,env));
 }
+
