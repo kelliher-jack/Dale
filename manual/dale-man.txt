@@ -213,8 +213,10 @@
      8      <= (less or equal)
      9      >  (greater than)
      10     >= (greater or equal)
-     11     ++ (increment - returns new value)
-     12     -- (decrement - returns new value)
+     11     ++ (increment - returns new value; evaluator writes it back
+            to the receiving variable, see 2.A.1)
+     12     -- (decrement - returns new value; evaluator writes it back
+            to the receiving variable, see 2.A.1)
      13     print (print integer without newline)
      14     lprint (print integer with newline)
 
@@ -367,21 +369,22 @@
   2.A  Known Issues (Original Language Design)
   ---------------------------------------------
 
-  2.A.1  Increment/Decrement Do Not Modify In Place
+  2.A.1  Increment/Decrement In Place -- IMPLEMENTED (Nov 2026)
 
-     The ++ and -- primitives (indices 11 and 12) create and return
-     a NEW integer object with the incremented or decremented value.
-     They do NOT modify the variable in place.  Thus:
+     The ++ and -- messages now modify the receiving variable in
+     place.  evalexpr() in eval.c remembers the subject variable's
+     _address when it dereferences it for a message send; when the
+     message is ++ or --, the newly computed integer is written back
+     through that address (the same mechanism the assign primitive
+     uses).  Thus:
 
         i <- 5;
         i ++;
-        i print;    -- prints 5, not 6
+        i print;    -- prints 6
 
-     To fix this, ++ and -- would need to be treated specially in
-     the evaluator: detect that the receiver is a _address (variable
-     reference), compute the new value, and assign it back through
-     the address.  Alternatively, the primitives could receive the
-     address object and perform the assignment themselves.
+     Chained sequences (i ++; i ++; i --;) work.  Note: ++/-- on a
+     method PARAMETER is still by-value; only block-local variables
+     are modified in place.  (Commit bae34fc.)
 
   2.A.2  No Operator Precedence
 
@@ -415,13 +418,32 @@
      messages with multiple arguments (e.g., "to:step:") parse
      correctly but cannot be evaluated.
 
-  2.A.5  Block Evaluation for Control Flow
+  2.A.5  Block-Based Control Flow -- IMPLEMENTED (Nov 2026)
 
-     Blocks exist and parse correctly, but the control-flow
-     patterns common in Smalltalk-like languages (ifTrue:, ifFalse:,
-     whileTrue:, whileFalse:) are not implemented as built-in
-     methods.  These would need to be added either as primitives
-     or as Dale-level methods on boolean and block classes.
+     ifTrue:, ifFalse:, whileTrue: and whileFalse: are implemented
+     as evaluator built-ins in evalexpr() (not as class primitives,
+     because primitives only receive the parameters array and cannot
+     re-evaluate blocks in the caller's environment).  Usage:
+
+        (5 < 10) ifTrue:  ($ ... $);
+        flag     ifFalse: ($ ... $);
+        ($ i < 6; $) whileTrue:
+          ($ sum <- sum + i;  i ++; $);
+
+     ifTrue:/ifFalse: take a boolean receiver (a variable holding a
+     boolean works too) and a block argument; the block is passed
+     UNEVALUATED and runs only when the condition matches.
+     whileTrue:/whileFalse: take the CONDITION BLOCK as receiver and
+     re-evaluate it on every iteration (Smalltalk-style); the body
+     block argument is passed unevaluated and runs only while the
+     condition holds.
+
+     Related fix: a block's value is now its last user statement.
+     The parser appends an implicit 'return self' expression to every
+     block; evalblock() skips it (recognized as the two-slot _expr
+     [dSELF, NULL]) because the 'self' symbol is not bound in this
+     implementation (see 2.A.11).  (Commit cb49ea4; verified by
+     tests/ControlFlowTest.d, 10/10 tests pass.)
 
   2.A.6  Return Statement
 
@@ -449,6 +471,35 @@
      The "#include" mechanism is partially present (inp2 file
      pointer for includes), but no directive currently triggers
      an include operation.
+
+  2.A.10  Multi-Line Comments Eat the Source File (found Nov 2026)
+
+     A /* ... */ comment spanning more than one line swallows the
+     rest of the source file ("not a dale statement" on an empty
+     line, then "*** 1 ERRORS FOUND ***").  In preprocess()
+     (preproc.c) the comment loop consumes the terminating '*' of
+     '*/' whenever the '*/' arrives via a mid-comment line refill:
+     inchar() returns (and thereby consumes) the character that
+     triggered the refill, so the '*/' pair is never recognized and
+     scanning continues to EOF.  Workaround: single-line comments
+     only.  (Not yet fixed.)
+
+  2.A.11  Symbol Stamp Order Bug -- Early Buckets Unstamped (found
+          Nov 2026)
+
+     In dale.c's main(), dSELF ("self", 15th) and 14 other d* symbol
+     buckets are created BEFORE dSYMBOL ("_symbol", 21st) is
+     assigned, and insert() stamps each new bucket with
+     NewInstance(dSYMBOL,...) -- NULL at that point.  Those 15
+     buckets therefore have a NULL class pointer, so eval() of any
+     of them falls through every class branch and returns the raw
+     bucket.  In practice the implicit 'return self' appended by the
+     parser used to return the dSELF bucket itself and clobber
+     block results; evalblock() now skips that expression (see
+     2.A.5).  Explicit 'self' remains unbound.  Fix: move the
+     dSYMBOL=add(table,"_symbol") line to the top of the init
+     sequence; binding 'self' to the current receiver is the larger
+     follow-up.  (Not yet fixed.)
 
   2.B  Improvement Opportunities
   -------------------------------
