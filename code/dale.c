@@ -76,6 +76,15 @@ main(argc,argv)
   dip2ptr=6;
   quote='"';
 
+  /* _symbol must be created FIRST: insert() stamps every new bucket
+     with the class of the dSYMBOL global, so any bucket added before
+     this line carries a NULL class stamp.  Until Nov 2026 dSYMBOL was
+     the 21st add, leaving dCLASS through dSELF (15 buckets, including
+     "self", "integer" and "string") unstamped, so eval() fell through
+     every class branch for them (manual 2.A.11).  The _symbol bucket
+     itself gets a NULL stamp - harmless, it is only ever compared
+     against, never evaluated. */
+  dSYMBOL=add(table,"_symbol");
   dCLASS=add(table,"_class");
   dMETHODS=add(table,"_methods");
   dSTRING=add(table,"string");
@@ -96,7 +105,6 @@ main(argc,argv)
   dVAR=add(table,"_var");
   dPARAMETER=add(table,"_parameter");
   dPRIM=add(table,"_primitive");
-  dSYMBOL=add(table,"_symbol");
   dINSTANCE=add(table,"_instance");
   dBOOLEAN=add(table,"boolean");
   dADDR=add(table,"_address");
