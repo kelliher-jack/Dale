@@ -8,6 +8,8 @@
   char mline[linesize];
   char id[linesize];
   int  OptionL;  /* command line options */
+  int  DumpFlag; /* TRUE => dump(table) after parse() - set by the
+                    sys dumpend primitive or -dumptable option */
   int  lptr,mptr;
   int  errcnt,
            eof,
@@ -33,11 +35,11 @@
 
   OBJPTR iadd(),isub(),imult(),idiv(),imod(),iequ(),inotequ(),iless();
   OBJPTR ilessequ(),igreater(),inotless(),iincr(),idecr(),iprint();
-  OBJPTR ilprint(),bprint(),slprint(),oprint(),assign(),sysdump(),new();
+  OBJPTR ilprint(),bprint(),slprint(),oprint(),assign(),sysdump(),new(),dumpend();
   OBJPTR (*procedure[])() = {
         iadd,isub,imult,idiv,imod,iequ,inotequ,iless,
         ilessequ,igreater,inotless,iincr,idecr,iprint,
-        ilprint,bprint,slprint,oprint,assign,sysdump,new
+        ilprint,bprint,slprint,oprint,assign,sysdump,new,dumpend
   };
 
   OBJPTR table[tblsize];
@@ -114,6 +116,7 @@ main(argc,argv)
 
   lptr=mptr=errcnt=eof=cmode=0;
   OptionL=0;
+  DumpFlag=0;
       
   fputs("\f",stderr);
   fputs("                                   DALE\n",stdout);
@@ -122,6 +125,10 @@ main(argc,argv)
 
   for (i=1;i<argc;i++) {
     getarg(i,s,100,argc,argv);
+    /* command line options - recognized anywhere among the args,
+       skipped as file names */
+    if(strcmp(s,"-dumptable")==0) { DumpFlag=TRUE; continue; }
+    if(strcmp(s,"-L")==0)         { OptionL=TRUE;  continue; }
     /* normalize(s,"D"); */
     strcpy(t,s);
     /* record the source file's directory for #include resolution */
@@ -149,9 +156,13 @@ main(argc,argv)
     putchar(EOL);
     ersum();
 
-    /* dump the symbol table for debugging — shows all classes,
-       their instance variables, methods, and code blocks */
-    dump(table);
+    /* dump the symbol table when requested — the .d source set
+       DumpFlag via the sys dumpend primitive, or -dumptable was
+       given on the command line.  Shows all classes, their
+       instance variables, methods, and code blocks (manual
+       2.A.13).  The flag is sticky: it stays set for any later
+       files named on the same command line. */
+    if(DumpFlag) dump(table);
 
     if(inp) fclose(inp);
 /*      fclose(outp); */

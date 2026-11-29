@@ -74,6 +74,7 @@ extern OBJPTR iincr(),ilprint(),slprint();
 extern OBJPTR (*procedure[])();
 
 extern int OptionL;  /* command line options */
+extern int DumpFlag; /* TRUE => dump(table) after parse() (sys dumpend primitive or -dumptable option) */
 
 extern OBJPTR table[tblsize];
 extern char dip1[dipsize];

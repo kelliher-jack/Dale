@@ -275,3 +275,15 @@ OBJPTR sysdump(parameters)
         ptr[0] = 1;
         return((OBJPTR)ptr);
 }
+
+OBJPTR dumpend(parameters)
+        OBJPTR *parameters[];
+{
+        /* Defer the symbol table dump to the end of execution: set
+         * DumpFlag; main() calls dump(table) after parse() completes
+         * when the flag is set.  Contrast sys dump (primitive 19),
+         * which dumps immediately at the call point.  Returns self
+         * so the send can be chained. */
+        DumpFlag = TRUE;
+        return(parameters[0]);
+}

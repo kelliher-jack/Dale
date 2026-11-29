@@ -113,5 +113,8 @@ class sys
     dump
       primitive call 19
 
+    dumpend
+      primitive call 21
+
   instance methods:
 endclass.
