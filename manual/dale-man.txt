@@ -409,14 +409,29 @@
      local block variables and method parameters but does not
      fully search instance variable lists of the current object.
 
-  2.A.4  N-ary Parameters Not Implemented
+  2.A.4  N-ary Parameters -- IMPLEMENTED (Nov 2026)
 
-     The evaluator prints "n-ary parameters not implemented yet"
-     when it encounters a keyword message with more than one
-     argument.  Only unary and binary (single-argument) messages
-     are fully supported in the evaluation engine.  Keyword
-     messages with multiple arguments (e.g., "to:step:") parse
-     correctly but cannot be evaluated.
+     Multi-argument keyword messages now evaluate.  evalexpr()
+     consumes the interleaved keyword parts and arguments from the
+     expression list and binds argument j to parameters[template
+     slot 4*j+1] -- the same slot blockvar() assigns the method
+     body's parameter references.  Each keyword part is verified
+     against the method template before its argument is consumed.
+     Limited to 5 arguments (MAXPARAMS).
+
+     This also required threading the parameters environment
+     through the evaluator: eval()'s dEXPR branch previously called
+     evalexpr() WITHOUT the parameters array, so every evalexpr()
+     ran with a fresh uninitialized stack frame and any parameter
+     reference below the top expression level read stack garbage
+     (wrong values, unknown-class errors, or segfaults).  A latent
+     1984 bug -- invisible because no test had ever defined a
+     method whose body used its own parameters.  evalexpr() now
+     receives the enclosing frame (penv) for reference resolution
+     and zeroes its own invocation frame on entry.
+
+     (Commit 09ae958; tests/NaryTest.d 4/4, including parameter
+     reads inside ifTrue: blocks.)
 
   2.A.5  Block-Based Control Flow -- IMPLEMENTED (Nov 2026)
 
@@ -445,14 +460,20 @@
      implementation (see 2.A.11).  (Commit cb49ea4; verified by
      tests/ControlFlowTest.d, 10/10 tests pass.)
 
-  2.A.6  Return Statement
+  2.A.6  Return Statement -- IMPLEMENTED (Nov 2026)
 
-     The "return" statement is parsed and stored in the expression
-     list, but the evaluator does not implement non-local return
-     from blocks.  A "return" inside a block should exit the
-     enclosing method, not just the block.  Currently, the block
-     evaluator simply evaluates each expression in sequence and
-     returns the last value.
+     return now performs a non-local return: it exits the enclosing
+     METHOD from any block depth (inside ifTrue:, whileTrue: bodies,
+     and so on) and its value becomes the method's result.  The
+     parser wraps the return expression in a _return marker object
+     (statements() in dale3.c, using the previously unused dRETURN
+     class stamp); the evaluator unwinds on it via a global
+     ReturnFlag until the enclosing method's invocation site, which
+     clears it and adopts the value.  A return inside a called
+     method exits only that method.  Parser limitation unchanged:
+     return must be the FINAL statement of its block.  A return
+     escaping to top level prints a warning and is ignored.
+     (Commit 07fa045; tests/ReturnTest.d 3/3.)
 
   2.A.7  Function Definitions
 
@@ -466,11 +487,20 @@
      MkCode() is a stub that prints "MkCode()" and does nothing.
      Inline C-like code blocks are not implemented.
 
-  2.A.9  Include Files
+  2.A.9  Include Files -- IMPLEMENTED (Nov 2026)
 
-     The "#include" mechanism is partially present (inp2 file
-     pointer for includes), but no directive currently triggers
-     an include operation.
+     #include "file.d" on a line of its own splices the named file
+     into the source stream.  Implemented in do_inline()/doinclude()
+     (preproc.c), generalizing the original inp2 half-design to a
+     5-level include stack; the directive line is consumed before it
+     ever reaches the parser, so includes are transparent upstream.
+     File names resolve relative to the directory of the file
+     containing the directive (absolute paths also work); the main
+     file's directory is recorded at fopen time in dale.c.
+     tests/basedefs.d holds the seven base classes for inclusion
+     (integer, boolean, string, object, _block, _address, sys);
+     tests/IncludeTest.d includes it (3/3).  Nested includes
+     verified two levels deep.  (Commit f5d96ca.)
 
   2.A.10  Multi-Line Comments Eat the Source File (found Nov 2026)
 
