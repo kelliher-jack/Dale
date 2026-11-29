@@ -135,6 +135,8 @@ extern int MkProc();
 extern OBJPTR NewInstance();
 extern OBJPTR blockvar();
 extern OBJPTR eval();
+extern int ReturnFlag;        /* non-local return in progress */
+extern OBJPTR *ReturnValue;   /* its value */
 extern int parse();
 extern int adddip();
 extern int dalestatement();

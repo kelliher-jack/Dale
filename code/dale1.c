@@ -42,7 +42,12 @@ parse()
        if(ClassSymbol(currentobject)==dCLASS) {
          printf("dCLASS: %s.\n",currentobject[5]); fflush(stdout);
        } else {
+         ReturnFlag=0;   /* top-level statements are not inside any method */
          eval(currentobject,param,locs);
+         if(ReturnFlag) {
+           printf("warning: return outside of a method\n");
+           ReturnFlag=0;
+         }
        }
      }
      /* force eof if pending */

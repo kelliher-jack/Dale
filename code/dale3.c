@@ -29,11 +29,17 @@ OBJPTR slist[];
       OBJPTR *ptr;
     sexpression(slist,index,searchptr,offset);
     if(match("return")) {
+      OBJPTR *rptr;
       if((ptr=expression(searchptr,offset,*index))==NULL) {
         e3(); /* expression expected */
         return(TRUE);
       }
-      slist[(*index)++]=ptr;
+      /* wrap the expression in a _return marker so the evaluator can
+         unwind out of the enclosing method (non-local return) */
+      rptr=NewInstance(dRETURN,2*POINTERSIZE);
+      rptr[0]=ptr;
+      rptr[1]=NULL;
+      slist[(*index)++]=rptr;
       if(!match(";"))
         e4(); /* missing ; */
       return(TRUE);

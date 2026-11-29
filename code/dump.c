@@ -197,6 +197,11 @@ static void printexpr(OBJPTR *ptr, int space)
             printspec("LABEL", (OBJPTR *)ptr[i], space + 2);
         else if (cptr == (OBJPTR *)dGOTO)
             printspec("GOTO", (OBJPTR *)ptr[i], space + 2);
+        else if (cptr == (OBJPTR *)dRETURN) {
+            tab(space + 2);
+            fputs("RETURN:\n", stdout);
+            printexpr((OBJPTR *)ptr[i][0], space + 4);
+        }
         else if (cptr == (OBJPTR *)dPARAMETER)
             printspec("PARAM", (OBJPTR *)ptr[i], space + 2);
         else if (cptr == (OBJPTR *)dVAR)

@@ -10,6 +10,12 @@ OBJPTR findprimary();
 OBJPTR evalexpr();
 OBJPTR evalblock();
 
+/* non-local return state: set when a _return marker is evaluated;
+   unwinds block/statement evaluation until the enclosing method's
+   invocation site (or the top level) clears it */
+int ReturnFlag = 0;
+OBJPTR *ReturnValue = NULL;
+
 /* MAXPARAMS and MAXLOCALS are now defined in dale.h */
 
 /* OBJPTR (*procedure[])();  is the array of primitive C procedures */  
@@ -64,6 +70,18 @@ OBJPTR eval(object,parameters,locals)
         }
         else if (class == dBLOCK) {
                 return(evalblock(object,parameters,locals));
+        }
+        else if (class == dRETURN) {
+                /* non-local return: evaluate the wrapped expression,
+                   then signal the enclosing method to unwind to its
+                   caller */
+                OBJPTR *rv;
+                rv = (OBJPTR *)eval(object[0],parameters,locals);
+                if(!ReturnFlag) {
+                        ReturnFlag = 1;
+                        ReturnValue = rv;
+                }
+                return((OBJPTR)rv);
         }
         else {
                 return(object);
@@ -170,6 +188,7 @@ OBJPTR evalexpr(expr,penv,locals)
 
         /* single object expressions (return the object) */
         while (expr != NULL) {
+                if(ReturnFlag) return(ReturnValue);  /* unwind */
                 primarymsg = GetValPtr(expr);
                 subjaddr = NULL;  /* no variable address for this message yet */
                 class = GetClass(parameters[0]);
@@ -264,6 +283,7 @@ OBJPTR evalexpr(expr,penv,locals)
                         for(;;) {
                                 cond = (OBJPTR *)eval(condblk,penv,
                                                       locals);
+                                if(ReturnFlag) break;
                                 if (cond == NULL) {
                                         printf("loop condition evaluated"
                                                " to NULL\n");
@@ -283,6 +303,7 @@ OBJPTR evalexpr(expr,penv,locals)
                                     : (*((BOOLEAN *)cond) != 0))
                                         break;  /* condition no longer holds */
                                 (void)eval(argblk,penv,locals);
+                                if(ReturnFlag) break;
                         }
                         parameters[0] = cond;  /* final condition value */
                         continue;
@@ -366,8 +387,15 @@ OBJPTR evalexpr(expr,penv,locals)
                                 /* eval method in a new environment */
                                 for(i=0;i<MAXLOCALS;i++)
                                         newlocals[i] = NULL;
+                                { int pri = ReturnFlag;
                                 parameters[0] = eval(methodblock,parameters,
                                                      newlocals);
+                                if(ReturnFlag && !pri) {
+                                        /* method exited via return */
+                                        parameters[0] = ReturnValue;
+                                        ReturnFlag = 0;
+                                }
+                                }
                         }
                         else {  /* binary operater */
                                 tmp = expr;
@@ -388,7 +416,14 @@ OBJPTR evalexpr(expr,penv,locals)
                                 /* eval method in a new environment */
                                 for(i=0;i<MAXLOCALS;i++)
                                         newlocals[i] = NULL;
+                                { int pri = ReturnFlag;
                                 parameters[0] = eval(methodblock,parameters,newlocals);
+                                if(ReturnFlag && !pri) {
+                                        /* method exited via return */
+                                        parameters[0] = ReturnValue;
+                                        ReturnFlag = 0;
+                                }
+                                }
                         }
                 else {  /* template consists of only a primary message */
                         tmp = expr;
@@ -396,7 +431,14 @@ OBJPTR evalexpr(expr,penv,locals)
                         FreeInstance(tmp);
                         for(i=0;i<MAXLOCALS;i++)
                                 newlocals[i] = NULL;
+                        { int pri = ReturnFlag;
                         parameters[0] = eval(methodblock,parameters,newlocals);
+                        if(ReturnFlag && !pri) {
+                                /* method exited via return */
+                                parameters[0] = ReturnValue;
+                                ReturnFlag = 0;
+                        }
+                        }
                 }
 
                 /* ++/-- sent to a variable: write the new value back
@@ -409,6 +451,7 @@ OBJPTR evalexpr(expr,penv,locals)
                         *slot = parameters[0];
                 }
         }
+        if(ReturnFlag) return(ReturnValue);   /* unwind */
         return(parameters[0]);
 }
 
@@ -421,6 +464,7 @@ OBJPTR evalblock(block,parameters,locals)
         int ExprPtr;
         OBJPTR result;
 
+        if(ReturnFlag) return(ReturnValue);  /* method already returned */
         result = NULL;
         for(ExprPtr=2; ExprPtr < (int)block[0] + 2; ExprPtr++) {
                 OBJPTR *e = (OBJPTR *)block[ExprPtr];
@@ -435,6 +479,7 @@ OBJPTR evalblock(block,parameters,locals)
                     && e[0] == dSELF && e[1] == NULL)
                         continue;
                 result = eval(e,parameters,locals);
+                if(ReturnFlag) break;   /* stop at the returning statement */
         }
         return(result);
 }
