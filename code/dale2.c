@@ -180,10 +180,12 @@ OBJPTR expression(searchptr,offset,snum)
       } else {
         parameter(exprlist,&exprptr,searchptr,offset);
       }
+      binreassoc(exprlist,&exprptr);
       return(MkExpr(exprlist,exprptr));
     }
     if(primary(exprlist,&exprptr,searchptr,offset)) {
       message(exprlist,&exprptr,searchptr,offset);
+      binreassoc(exprlist,&exprptr);
       return(MkExpr(exprlist,exprptr));
     }
     else {

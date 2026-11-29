@@ -66,6 +66,12 @@ class boolean
     print
       primitive call 15
 
+    == $ aBoolean
+      primitive call 5
+
+    != $ aBoolean
+      primitive call 6
+
 endclass.
 
 class string

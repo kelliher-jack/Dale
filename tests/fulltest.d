@@ -1,0 +1,324 @@
+/* fulltest.d - THE consolidated Dale regression suite (Nov 2026).
+
+   One program, one command, every regression:
+
+       cd code && ./dale ../tests/fulltest.d
+
+   It consolidates the coverage of the individual test files
+   (SimpleTest, ControlFlowTest, NaryTest, ReturnTest, IncludeTest,
+   CommentTest, StampTest, PrecedenceTest) so a single run guards
+   every feature.  The individual files remain for focused runs,
+   and DumpTest.d stays separate on purpose: its tests print full
+   symbol tables and would drown these results.
+
+   This file itself exercises #include (basedefs.d) and multi-line
+   comments on the way through.  Adding a test: append it to the
+   matching section method below, keep the numbering continuous,
+   and update the final count line.  Numbering is manual - Dale
+   has no reflection yet.
+
+   Expected result: every Test line shows its documented value,
+   the last line reads "All 32 tests completed", and the
+   interpreter reports "No errors."
+*/
+#include "basedefs.d"
+
+/*  a multi-line comment immediately after the include, with the
+    closing marker alone on its own line - the CommentTest
+    regression case that used to swallow the rest of a file
+*/
+
+class math
+  superclass: object
+
+  instance methods:
+   external
+
+    sumTo: $ limit by: $ step
+      ($
+        var t integer; acc integer.
+        t <- 0;
+        acc <- 0;
+        ($ t + step <= limit; $) whileTrue:
+          ($
+            t <- t + step;
+            acc <- acc + t;
+          $);
+        acc;
+      $)
+
+    larger: $ a than: $ b
+      ($
+        var r integer.
+        r <- b;
+        a > b ifTrue:
+          ($ r <- a; $);
+        r;
+      $)
+
+    sum: $ a with: $ b and: $ c
+      ($
+        a + b + c;
+      $)
+
+endclass.
+
+class rt
+  superclass: object
+
+  instance methods:
+   external
+
+    early
+      ($
+        (1 < 2) ifTrue:
+          ($
+            return 42;
+          $);
+        "ERROR - statements after return must not run" lprint;
+        99;
+      $)
+
+    loopReturn
+      ($
+        var t integer.
+        t <- 0;
+        ($ t < 100; $) whileTrue:
+          ($
+            t ++;
+            t > 3 ifTrue:
+              ($
+                return t;
+              $);
+          $);
+        "ERROR - loop should have exited via return" lprint;
+        1000;
+      $)
+
+    helper
+      ($
+        return 7;
+      $)
+
+    caller
+      ($
+        var v integer.
+        v <- ((rt new) helper);
+        "helper returned, caller continued, v = " print;
+        v lprint;
+      $)
+
+endclass.
+
+class FullTest
+  superclass: object
+
+  instance methods:
+   external
+
+    arithmetic
+      ($
+        var a integer; b integer; c integer.
+        a <- 10;
+        b <- 20;
+        c <- a + b;
+        "Test 1 - addition (10 + 20 = 30): " print;
+        c lprint;
+        a <- 50;
+        b <- 15;
+        c <- a - b;
+        "Test 2 - subtraction (50 - 15 = 35): " print;
+        c lprint;
+        a <- 7;
+        b <- 8;
+        c <- a * b;
+        "Test 3 - multiplication (7 * 8 = 56): " print;
+        c lprint;
+        a <- 100;
+        b <- 4;
+        c <- a / b;
+        "Test 4 - division (100 / 4 = 25): " print;
+        c lprint;
+        a <- 17;
+        b <- 5;
+        c <- a % b;
+        "Test 5 - modulo (17 % 5 = 2): " print;
+        c lprint;
+      $)
+
+    comparisons
+      ($
+        var a integer; b integer; c boolean.
+        a <- 5;
+        b <- 5;
+        c <- (a == b);
+        "Test 6 - equal (5 == 5): " print;
+        c print;
+        " " lprint;
+        a <- 5;
+        b <- 10;
+        c <- (a != b);
+        "Test 7 - not equal (5 != 10): " print;
+        c print;
+        " " lprint;
+        a <- 3;
+        b <- 7;
+        c <- (a < b);
+        "Test 8 - less than (3 < 7): " print;
+        c print;
+        " " lprint;
+        a <- 10;
+        b <- 5;
+        c <- (a > b);
+        "Test 9 - greater than (10 > 5): " print;
+        c print;
+        " " lprint;
+      $)
+
+    increments
+      ($
+        var i integer.
+        i <- 5;
+        i ++;
+        "Test 10 - increment (5++ = 6): " print;
+        i lprint;
+        i <- 10;
+        i --;
+        "Test 11 - decrement (10-- = 9): " print;
+        i lprint;
+      $)
+
+    strings
+      ($
+        "Test 12 - string print: Hello World" print;
+        " " lprint;
+        "Test 13 - string lprint: This is a string literal" lprint;
+      $)
+
+    assignment
+      ($
+        var x integer; y integer; z integer.
+        x <- 1;
+        y <- 2;
+        z <- x + y;
+        "Test 14 - variables (x=1, y=2, z=x+y=3): " print;
+        z lprint;
+      $)
+
+    expressions
+      ($
+        var a integer; b integer; c integer; ans integer.
+        a <- 100;
+        b <- 30;
+        c <- 5;
+        ans <- ((a - b) * c) / 5;
+        "Test 15 - combined ((100-30)*5/5 = 70): " print;
+        ans lprint;
+        a <- 10;
+        b <- 5;
+        c <- 2;
+        ans <- a + b * c;
+        "Test 16 - precedence (10 + 5*2 = 20): " print;
+        ans lprint;
+        ans <- 2 + 3 * 4;
+        "Test 17 - precedence (2 + 3*4 = 14): " print;
+        ans lprint;
+        ans <- 10 - 2 - 3;
+        "Test 18 - left associative (10 - 2 - 3 = 5): " print;
+        ans lprint;
+        ans <- (2 + 3) * 4;
+        "Test 19 - parentheses ((2 + 3) * 4 = 20): " print;
+        ans lprint;
+      $)
+
+    controlFlow
+      ($
+        var i integer; sum integer.
+        "Test 20 - ifTrue: true condition: " print;
+        (5 < 10) ifTrue:
+          ($ "ran" lprint; $);
+        "Test 21 - ifTrue: false condition: " print;
+        (5 > 10) ifTrue:
+          ($ "ERROR - must not run" lprint; $);
+        "skipped" lprint;
+        "Test 22 - ifFalse: false condition: " print;
+        (5 > 10) ifFalse:
+          ($ "ran" lprint; $);
+        "Test 23 - ifFalse: true condition: " print;
+        (5 < 10) ifFalse:
+          ($ "ERROR - must not run" lprint; $);
+        "skipped" lprint;
+        i <- 1;
+        sum <- 0;
+        ($ i < 6; $) whileTrue:
+          ($
+            sum <- sum + i;
+            i ++;
+          $);
+        "Test 24 - whileTrue: sum 1..5 = " print;
+        sum lprint;
+        i <- 10;
+        ($ i > 15; $) whileFalse:
+          ($ i ++; $);
+        "Test 25 - whileFalse: i runs to 16 = " print;
+        i lprint;
+      $)
+
+    nary
+      ($
+        "Test 26 - sumTo: 10 by: 3 (3+6+9) = " print;
+        ((math new) sumTo: 10 by: 3) lprint;
+        "Test 27 - larger: 3 than: 9 = " print;
+        ((math new) larger: 3 than: 9) lprint;
+        "Test 28 - sum: 2 with: 3 and: 4 = " print;
+        ((math new) sum: 2 with: 3 and: 4) lprint;
+      $)
+
+    nonLocalReturn
+      ($
+        "Test 29 - early return from ifTrue: block = " print;
+        ((rt new) early) lprint;
+        "Test 30 - return exits whileTrue: loop = " print;
+        ((rt new) loopReturn) lprint;
+        "Test 31 - return exits only the inner method: " print;
+        (rt new) caller;
+      $)
+
+    final
+      ($
+        /*  a multi-line comment inside the last method, spanning
+            lines, with code on both sides of it - the CommentTest
+            in-block case                                    */
+        "Test 32 - code after in-block multi-line comment: " print;
+        "ok" lprint;
+        "All 32 tests completed" lprint;
+      $)
+
+endclass.
+
+class Main
+  superclass: object
+
+  instance methods:
+   external
+
+    runTests
+      ($
+        "=====================================" print;
+        "DALE Full Regression Suite" lprint;
+        "=====================================" lprint;
+        (FullTest new) arithmetic;
+        (FullTest new) comparisons;
+        (FullTest new) increments;
+        (FullTest new) strings;
+        (FullTest new) assignment;
+        (FullTest new) expressions;
+        (FullTest new) controlFlow;
+        (FullTest new) nary;
+        (FullTest new) nonLocalReturn;
+        (FullTest new) final;
+      $)
+
+endclass.
+
+Main new runTests;

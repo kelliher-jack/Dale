@@ -144,6 +144,7 @@ extern int dalestatement();
 extern int function();
 extern int class();
 extern OBJPTR expression(OBJPTR sptr, void *offset, int snum);
+extern int binreassoc();    /* re-associate binary ops by precedence (manual 2.A.14) */
 extern int ersum();
 extern void dump(OBJPTR table[]);
 extern int error();

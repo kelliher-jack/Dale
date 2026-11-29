@@ -252,3 +252,141 @@ argtypelist()
     offset=0;
     return(varlist(list,64,&size,&offset));
   }
+
+
+#include "hash.h"   /* STRPTR - symbol bucket string index, for the pass below */
+
+/*
+ *  Binary operator precedence - manual 2.A.14.
+ *
+ *  message() appends expression elements FLAT, one element per
+ *  token, and the evaluator walks them left to right - so before
+ *  this pass x + y * z evaluated as (x + y) * z.  binreassoc()
+ *  runs at parse time, just before MkExpr(), and re-associates
+ *  chains of the binary operators below into a C-like hierarchy:
+ *  an operator that binds tighter than the one in hand is pulled
+ *  into a nested sub-expression (MkExpr) as the right-hand operand.
+ *  Operators at the same level stay flat in the chain, which the
+ *  evaluator walks left to right, so every level is
+ *  left-associative, as in C.  Parentheses already nest through
+ *  primary()'s "(" case, and anything that is not a table operator
+ *  below - unary selectors, keyword messages, ++/--, operands -
+ *  is copied through unchanged, so the only programs whose results
+ *  change are those that mixed operators of different levels
+ *  without parentheses.
+ *
+ *      level 4 (tightest):  *  /  %
+ *      level 3:             +  -
+ *      level 2:             <  <=  >  >=
+ *      level 1 (loosest):   ==  !=
+ *
+ *  The evaluator needs no change: a nested expression element in a
+ *  binary argument slot is evaluated by the same eval() recursion
+ *  that already handles parenthesized sub-expressions and the right
+ *  side of <-.  A table operator reaches the element list only as
+ *  a symbol bucket stamped dSYMBOL, which is what isbinop() tests,
+ *  so integers, strings, variables and sub-expressions are never
+ *  mistaken for operators.  Table operators must be space-delimited
+ *  tokens, as they always have been (keyword() reads to the next
+ *  blank).
+ */
+
+static int binprec(sel)
+  char *sel;
+{
+  if(strcmp(sel,"*")==0 || strcmp(sel,"/")==0 || strcmp(sel,"%")==0)
+    return(4);
+  if(strcmp(sel,"+")==0 || strcmp(sel,"-")==0)
+    return(3);
+  if(strcmp(sel,"<")==0 || strcmp(sel,"<=")==0
+     || strcmp(sel,">")==0 || strcmp(sel,">=")==0)
+    return(2);
+  if(strcmp(sel,"==")==0 || strcmp(sel,"!=")==0)
+    return(1);
+  return(0);
+}
+
+/*  selstr - the name string of a dSYMBOL symbol bucket  */
+static char *selstr(e)
+  OBJPTR e;
+{
+  return((char *)((OBJPTR *)e)[STRPTR]);
+}
+
+/*  isbinop - is e a binary-operator selector from the table above?  */
+static int isbinop(e)
+  OBJPTR e;
+{
+  if(e == NULL) return(0);
+  if(ClassSymbol(e) != dSYMBOL) return(0);
+  return(binprec(selstr(e)) != 0);
+}
+
+/*
+ *  binrun - copy one run of table operators starting at list[i]
+ *  into out at *poutn.  When the operator AFTER the argument binds
+ *  tighter than the operator in hand, the argument and that tighter
+ *  run become a nested sub-expression (recursive call with the
+ *  minimum level raised past the current operator); operators at
+ *  the same or lower level end the run and are left for the caller.
+ *  Returns the index of the first unconsumed element.
+ */
+static int binrun(list,n,out,poutn,i,min)
+  OBJPTR list[],out[];
+  int n,*poutn,i,min;
+{
+  OBJPTR sub[48];
+  int subn,lvl;
+
+  while(i+1 < n && isbinop(list[i])
+        && (lvl = binprec(selstr(list[i]))) >= min) {
+    out[(*poutn)++] = list[i];              /* the operator */
+    if(i+3 < n && isbinop(list[i+2])
+       && binprec(selstr(list[i+2])) > lvl) {
+      /*  tighter operator follows the argument:
+          x + y * z  becomes  x + (y * z)                    */
+      subn = 0;
+      sub[subn++] = list[i+1];
+      i = binrun(list,n,sub,&subn,i+2,lvl+1);
+      out[(*poutn)++] = MkExpr(sub,subn);
+    }
+    else {
+      out[(*poutn)++] = list[i+1];          /* plain argument */
+      i += 2;
+    }
+  }
+  return(i);
+}
+
+/*
+ *  binreassoc - re-associate the binary operators of one
+ *  expression element list (list[0] is the subject, the message
+ *  tokens follow).  Called from expression() just before MkExpr().
+ *  A list with no table operators is left untouched.
+ */
+int binreassoc(list,count)
+  OBJPTR list[];
+  int *count;
+{
+  OBJPTR out[48];
+  int n,outn,i,j,found;
+
+  n = *count;
+  found = 0;
+  for(i=1;i<n;i++)
+    if(isbinop(list[i])) { found = 1; break; }
+  if(!found) return(0);
+
+  outn = 0;
+  out[outn++] = list[0];                    /* the subject */
+  i = 1;
+  while(i < n) {
+    if(isbinop(list[i]) && i+1 < n)
+      i = binrun(list,n,out,&outn,i,1);
+    else
+      out[outn++] = list[i++];              /* not a table operator */
+  }
+  for(j=0;j<outn;j++) list[j] = out[j];
+  *count = outn;
+  return(0);
+}
