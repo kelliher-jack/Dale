@@ -132,9 +132,8 @@ What it does well:
    walking the superclass chain — no vtable, no inline cache. Acceptable in
    the interpreter; the compiler needs a dispatch strategy.
 8. **Known parser issues** (manual 2.A): reserved words match by prefix, so
-   identifiers cannot start with return/var/instance/... (2.A.12); evaluation
-   is strictly left-to-right with no precedence hierarchy (SimpleTest test
-   15); a parse error such as a missing semicolon silently discards the next
+   identifiers cannot start with return/var/instance/... (2.A.12); a parse
+   error such as a missing semicolon silently discards the next
    top-level statement; `return` must be the last statement of its block.
 9. **K&R C throughout** — implicit int returns, old-style parameter
    declarations. It compiles on modern gcc (the 64-bit port is done), but
@@ -211,8 +210,9 @@ evaluator; known correctness issues must not be carried forward.
 2. Error recovery in dale1.c: on a statement-level error, resynchronize to
    the next statement instead of silently swallowing it. Every error must be
    visible.
-3. An operator precedence hierarchy (or explicitly documented left-to-right
-   plus grouping) — resolves SimpleTest test 15 one way or the other.
+3. An operator precedence hierarchy — DONE Nov 2026: the C-like hierarchy
+   is implemented (manual 2.A.14, commit 3d63697) and SimpleTest test 15
+   passes (15/15); PrecedenceTest.d and fulltest.d guard it.
 4. Full-width integer arithmetic: replace the (int) casts in daleprm.c with
    machine-width values; regression test with values above 2^31.
 5. A `sys free: anObject` primitive plus an allocation census in dump()

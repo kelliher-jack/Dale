@@ -138,8 +138,18 @@
 
      10 + 20 print
 
-  is parsed as (10 + 20) print, because parsing is left-to-right
-  with no operator precedence.  Parentheses can override this:
+  is parsed as (10 + 20) print: messages chain left to right.  The
+  binary operators have a C-like precedence hierarchy (2.A.14),
+  tightest first:
+
+     *  /  %            (multiplicative)
+     +  -               (additive)
+     <  <=  >  >=       (relational)
+     ==  !=             (equality)
+
+  All levels are left-associative, so 10 - 2 - 3 is (10 - 2) - 3,
+  and 2 + 3 * 4 is 2 + (3 * 4) = 14.  Parentheses override as
+  usual:
 
      (a + b) * c
 
@@ -222,9 +232,11 @@
 
   1.3.2  boolean
 
-  Stores a TRUE/FALSE value.  Primitive:
+  Stores a TRUE/FALSE value.  Primitives:
 
      15     print (prints "TRUE" or "FALSE")
+     5      == $ aBoolean (boolean equality, added Nov 2026)
+     6      != $ aBoolean (boolean inequality, added Nov 2026)
 
   1.3.3  string
 
@@ -389,17 +401,17 @@
      method PARAMETER is still by-value; only block-local variables
      are modified in place.  (Commit bae34fc.)
 
-  2.A.2  No Operator Precedence
+  2.A.2  No Operator Precedence (IMPLEMENTED - see 2.A.14)
 
-     Dale evaluates expressions strictly left-to-right with no
-     operator precedence.  Thus:
-
-        10 + 5 * 2   -- evaluates as (10 + 5) * 2 = 30, not 20
-
-     Parentheses must be used to override evaluation order.  This
-     was a design decision in the original language, not a bug.
-     Adding precedence would require restructuring the expression
-     parser to use precedence-climbing or a Pratt parser.
+     Dale originally evaluated expressions strictly left-to-right
+     with no operator precedence, so 10 + 5 * 2 evaluated as
+     (10 + 5) * 2 = 30, and parentheses were required to override
+     evaluation order.  This was a design decision in the original
+     language, not a bug.  As of Nov 2026 Dale has a C-like
+     operator precedence hierarchy (2.A.14).  The one thing the
+     original design contradicted was SimpleTest's own test 15,
+     whose label expected 10 + 5*2 = 20 - it now prints 20, and
+     SimpleTest is 15/15.
 
   2.A.3  Unbound Instance Variables
 
@@ -587,6 +599,46 @@
      tests/DumpTest.d (3/3, two dumps by design); the full suite
      shows no regressions and no automatic dump anywhere.
      (Commit 123a593.)
+
+  2.A.14  C-Like Binary Operator Precedence (IMPLEMENTED Nov 2026)
+
+     Binary operators now bind by level, tightest first, all left-
+     associative, as in C:
+
+        level 4:  *  /  %
+        level 3:  +  -
+        level 2:  <  <=  >  >=
+        level 1:  ==  !=
+
+     Implemented as a parse-time re-association pass (binreassoc()
+     in dale3.c, called from expression() in dale2.c just before
+     MkExpr()): message() builds expression element lists flat -
+     one element per token - and the evaluator walks them left to
+     right.  The pass recognizes the table operators (they enter
+     the list only as symbol buckets stamped dSYMBOL, which the
+     2.A.11 stamp fix made testable) and pulls a tighter-binding
+     operator into a nested sub-expression as the right-hand
+     operand: 2 + 3 * 4 becomes 2 + (3 * 4).  Operators at the
+     same level stay flat, which the evaluator walks left to
+     right - left-associative, as in C.  The evaluator itself is
+     unchanged: a nested expression in a binary argument slot
+     evaluates through the same eval() recursion that handles
+     parenthesized sub-expressions and the right side of <-.
+
+     BREAKING CHANGE: programs that mixed operators of different
+     levels without parentheses now group C-style - 10 + 5 * 2 is
+     20 (was 30).  Single-operator chains, same-level chains, and
+     keyword messages are unaffected.  Operators must remain
+     space-delimited tokens, as they always have been.
+
+     The boolean class gained == and != (primitives 5/6, shared
+     with integer) so relational-vs-equality grouping such as
+     1 < 2 == 3 < 4 evaluates (both sides are booleans).
+
+     Verified by tests/PrecedenceTest.d (12/12) and the new
+     consolidated tests/fulltest.d (32/32); the rest of the suite
+     shows no regressions and SimpleTest is now 15/15.  (Commit
+     3d63697.)
 
   2.B  Improvement Opportunities
   -------------------------------
