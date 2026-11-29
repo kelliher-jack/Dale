@@ -1,0 +1,477 @@
+# Dale Roadmap — From 1984 Interpreter to Data Abstraction Language Environment
+
+**Version:** 1.0 — November 2026
+**Written against:** `main` at `ff2cea6` — 21 source files, ~3,600 lines of interpreter
+code (4,045 including the unbuilt test.c and headers), ten .d files in tests/
+(nine programs plus the basedefs.d include), and the manual.
+
+Dale's name — **D**ata **A**bstraction **L**anguage **E**nvironment — is the design
+brief. This document is the engineering plan for actually becoming it.
+
+---
+
+## 1. The goals
+
+Five goals, as stated by the system designer:
+
+**G1 — Dual-mode.** Dale should be both an interpreted and a compiled language.
+The interpreter is the development loop; the compiler produces the deployable
+artifact.
+
+**G2 — Environment.** A programming environment with incremental compilation
+running in the background — edit, and the affected parts recompile without
+being asked.
+
+**G3 — C-like, for real systems.** C/C++-like rather than Rust-like, so it is
+usable for firmware, kernel, and system programming: predictable cost, explicit
+control, no hidden runtime.
+
+**G4 — A strictness dial for memory.** When memory-management primitives are
+used, the language can be strict (Rust-like). When plain malloc is right —
+controller apps where size and speed are critical — the programmer decides how
+strict the abstractions are.
+
+**G5 — AI-assisted optimization of abstractions.** The environment optimizes
+higher-level abstractions: a list that is normally a doubly-linked list becomes
+a singly-linked list if the program doesn't need the second direction, or an
+array/vector if that does better. The AI looks at the higher-level Dale code,
+picks the appropriate data structure or control structure from a library — or
+creates a new one as the project develops — so the system designer never has to
+worry about optimized implementations.
+
+## 2. Cheapest credible path (summary)
+
+| Goal | Path | Phases |
+|---|---|---|
+| G1 dual-mode | Dale-to-C transpiler over a typed IR; interpreter remains as dev mode | 1, 3 |
+| G2 environment | Module system + reentrant frontend + daemon with hot reload | 2, 4 |
+| G3 systems language | Static types, fixed-width ints, bitwise ops, records/arrays, FFI, freestanding core | 1, 3 |
+| G4 strictness dial | Allocator strategies + per-module strictness attribute; borrow check on strict modules | 5 |
+| G5 AI selection | Protocols + contracts + collection library + usage profiling, then a deterministic selector, then the AI agent tier on top | 6 |
+
+Full scope is a multi-year effort (all sizes below are rough single-contributor
+estimates, not commitments). Every phase ships standalone value, and the
+interpreter keeps working at the end of every phase — this project's style:
+one feature, one commit, tests green.
+
+## 3. Where the code is today
+
+### 3.1 What exists (verified against the source)
+
+Sizes: eval.c 517, preproc.c 334, daleprm.c 289, ctype.c 266, dale3.c 254,
+dump.c 244, make.c 233, dale2.c 192, dale1.c 183, dale.c 178, dale.h 176,
+dale4.c 146, lex.c 117, hash.c 109, xtdio.c 107, lists.c 66, objprim.c 60,
+symtbl.c 53, lists.h 53, hash.h 55, expr.c 7.
+
+What it does well:
+
+- **A complete hand-written recursive-descent parser** (dale1-4.c) for
+  classes, methods, blocks, and keyword messages — recently hardened with
+  multi-line comments, #include, n-ary keyword messages, non-local return,
+  ++/--, and block control flow.
+- **A working tree-walking interpreter** (eval.c): dispatch on class stamps,
+  message send resolved through the receiver's class with structural pattern
+  matching, environment frames, non-local return.
+- **A clean object model for its size**: every object is a malloc block with a
+  one-word hidden stamp header (objprim.c — NewInstance writes the stamp and
+  returns the pointer past it; ClassSymbol steps back one word). FreeInstance
+  exists, and the evaluator frees its own transient expression-list nodes.
+- **An embryonic incremental loop**: parse() in dale1.c processes one
+  statement at a time — class definitions are stored, top-level expressions
+  are evaluated immediately. Dale has always been a read-eval-print loop, not
+  a batch compiler. This is the seed G2 grows from.
+- **Lexer extensibility**: the #dipthong directive defines new one- and
+  two-character operators at runtime — 1984 Dale was already an extensible
+  language, and a C-like Dale needs that operator vocabulary for bitwise and
+  shift work.
+- **FFI scaffolding**: external/internal method markers and the
+  `primitive call N` mechanism — a fixed 21-entry C function table
+  (procedure[] in dale.c). The shape of a real FFI, currently hardwired.
+- **Debugging infrastructure**: dump() walks the entire symbol table in
+  human-readable form (opt-in since Nov 2026: `sys dumpend` / `-dumptable`),
+  and -L echoes preprocessed lines.
+
+### 3.2 The five foundational gaps
+
+| Goal | What exists today | The foundational gap |
+|---|---|---|
+| G1 interpreted + compiled | Tree-walking interpreter only; the "AST" is built from the same stamped objects the runtime uses | No typed IR, no backend — and codegen needs static type and layout information that does not exist yet |
+| G2 environment | Batch main(); statement-at-a-time REPL inside parse() | One global symbol table and global parser state — not reentrant, no modules, no dependency graph, no daemon to host background work |
+| G3 C-like systems language | C-ish syntax heritage, _address, external markers, #dipthong | No static types, no fixed-width ints (arithmetic truncates to 32-bit), no bitwise ops, no arrays/records, no layout control, no real FFI, no freestanding mode |
+| G4 strictness dial | malloc-only; transient expr nodes freed, user objects never | No free primitive, no collector, no arena, no ownership analysis — and no module boundary to attach a strictness attribute to |
+| G5 AI structure selection | Classes, single inheritance, dynamic send — the name is the intent | No protocols/abstract types with hidden representation, no contracts or cost models, no collection library, no usage profiling, no selection machinery, no agent integration point |
+
+### 3.3 Code-level limitations found in this review
+
+1. **Integer arithmetic truncates to 32 bits.** Every primitive in daleprm.c
+   casts through (int) — e.g. `(int)self[0] + (int)anInteger[0]` — even though
+   values live in pointer-sized slots. A system language needs full
+   machine-width integers and a fixed-width family.
+2. **No bitwise operators or shifts at all.** The 21-entry procedure[] table
+   covers arithmetic, comparison, print, assign, new, and dump. Firmware work
+   is impossible without & | ^ ~ << >>.
+3. **No arrays, no records/structs, no generics, no protocols** (confirmed
+   against the manual and grammar). The only aggregate is the class instance —
+   and instance variables themselves are still unimplemented (manual 2.A.3,
+   the long-open feature).
+4. **No lifetime management for user objects.** All 14 FreeInstance call
+   sites are in eval.c, freeing the evaluator's own expression-list nodes;
+   no free primitive exists and there is no collector — every integer produced
+   by every arithmetic step is a fresh malloc that nothing reclaims. Fine for
+   batch scripts; fatal for long-running system code.
+5. **One global symbol table** (table[tblsize], 128 buckets) shared by
+   classes, methods, and globals; #include is textual splicing. No modules, no
+   namespaces, no separate compilation — the prerequisite for incremental
+   anything.
+6. **The frontend is not reentrant.** line, lptr, mptr, id, mline,
+   currentclass, currentmsg, domain, cmode are globals (dale.h). No background
+   parse or compile can run beside another. This is the direct blocker for
+   G2.
+7. **Message send is a scan, not a dispatch table.** The receiver's class is
+   resolved and its method list is searched with structural pattern matching,
+   walking the superclass chain — no vtable, no inline cache. Acceptable in
+   the interpreter; the compiler needs a dispatch strategy.
+8. **Known parser issues** (manual 2.A): reserved words match by prefix, so
+   identifiers cannot start with return/var/instance/... (2.A.12); evaluation
+   is strictly left-to-right with no precedence hierarchy (SimpleTest test
+   15); a parse error such as a missing semicolon silently discards the next
+   top-level statement; `return` must be the last statement of its block.
+9. **K&R C throughout** — implicit int returns, old-style parameter
+   declarations. It compiles on modern gcc (the 64-bit port is done), but
+   growth (threads, the daemon, cgen) argues for gradual modernization to
+   prototyped C.
+10. **Strings are raw NUL-terminated char\*** — C-like by inheritance, good
+    for G3; note for Phase 6 that there is no length-carrying string type.
+
+## 4. Target architecture
+
+```
+                    +------------------------------------------------+
+                    |              DALE ENVIRONMENT (daemon)        |
+                    |   watch files . schedule jobs . hot reload    |
+                    |   inspect state (dump/inspector) . AI tier    |
+                    +-----------------------+------------------------+
+                                            |  module graph, build jobs
+                                            |
+  .d source --> lexer --> parser --> sema --> typed IR ---+---> interpreter (eval.c)
+   (lex.c)    (preproc) (dale1-4)  (new)     (new: ir.c)  |     dev mode, profiling
+                                                        +---> cgen.c --> C --> cc --> native
+                                                                (every cross target)
+  runtime:  libdale (primitives as C functions, class metadata, allocators)
+  analysis: typecheck . usage profile . borrow check (strict modules)
+            representation selector (rules + cost model + profile)
+  AI tier:  explain / propose / synthesize --> verification gates --> patch
+```
+
+**D1 — Compile through C first.** The first native backend is a Dale-to-C
+transpiler, not LLVM. C compilers exist for every target Dale wants —
+firmware, kernels, cross toolchains; Dale code stays inspectable at the C
+level; and it matches the language's C-like temperament. A direct LLVM
+backend is Phase 7, optional, once the IR exists.
+
+**D2 — A typed IR separate from runtime objects.** Today the parse tree is
+built from the same stamped objects the evaluator uses. Compilation needs a
+typed, serializable intermediate representation with layout decisions
+(value/reference, size, alignment, member offsets). sema produces it; eval
+and cgen both consume it.
+
+**D3 — Modules before the compiler.** Incremental compilation, hot reload,
+the strictness attribute, and representation selection all attach to module
+boundaries. The global table becomes a module registry.
+
+**D4 — The interpreter is forever.** It is the dev loop, the profiling
+instrumentation point, and the semantic reference the compiler is tested
+against (parity harness: the same .d program, both modes, outputs must match).
+
+**D5 — A deterministic core under the AI layer.** Structure selection must
+work with rules + cost models + profiling alone. The AI tier advises,
+explains, and synthesizes — but always passes the same verification gates
+(contract tests, benchmarks, configured human approval). No AI-dependent
+correctness.
+
+**D6 — Strictness is a per-module dial, not a language-wide religion.**
+unchecked (manual malloc/free, C-like) | arena | traced (dev only) | owned
+(Rust-like, statically enforced). Cross-module boundaries get explicit
+transfer semantics.
+
+**D7 — dump() is a first-class facility throughout.** It grows from
+symbol-table dump into the environment's object inspector — the human window
+into live state.
+
+## 5. The phases
+
+### Phase 0 — Stabilize the base  (estimate: M)
+
+**Goal:** the 1984 core is correct, quiet, and test-automated — a safe
+foundation for everything after. Every later phase refactors the parser or
+evaluator; known correctness issues must not be carried forward.
+
+1. Delimiter-aware reserved-word matching in lex.c reserved() and preproc.c
+   match() — fixes 2.A.12; identifiers may start with reserved words.
+2. Error recovery in dale1.c: on a statement-level error, resynchronize to
+   the next statement instead of silently swallowing it. Every error must be
+   visible.
+3. An operator precedence hierarchy (or explicitly documented left-to-right
+   plus grouping) — resolves SimpleTest test 15 one way or the other.
+4. Full-width integer arithmetic: replace the (int) casts in daleprm.c with
+   machine-width values; regression test with values above 2^31.
+5. A `sys free: anObject` primitive plus an allocation census in dump()
+   (objects live, per class, total bytes). FreeInstance already exists at
+   the C level — expose it, and make the leak visible.
+6. run_tests.sh: run every tests/*.d and diff against expected output. The
+   manual regression matrix becomes an automated gate.
+
+**Exit criteria:** all test programs green under the harness (SimpleTest
+test 15 resolved or documented by item 3); no silent statement swallowing; an
+identifier named `returnsSelf` parses; arithmetic is 64-bit; the dump()
+census accounts for every live object.
+
+### Phase 1 — The system-language core  (estimate: L)
+
+**Goal:** Dale can express real firmware-shaped programs — G3, the language
+core everything else compiles.
+
+1. **Instance variables (2.A.3)** — the long-open first step, unblocked by
+   the stamp fix: eval binds self (parameters[0]) for the dSELF symbol;
+   MkClass gains per-class layout; instance variable access compiles to slot
+   reads. Nothing downstream — types, layout, collections, the compiler —
+   makes sense without object state.
+2. Static types, opt-in and inferred: annotations on variables, parameters,
+   returns; a sema pass (new sema.c) checks annotated code at build time;
+   unannotated code stays dynamic. Advisory first, enforced per module from
+   Phase 2 on.
+3. The fixed-width integer family — int8/16/32/64 and unsigned, machine-word
+   default, C-like promotion rules.
+4. Bitwise and shift operators (& | ^ ~ << >>) as primitives — #diphthong
+   already supports the lexer side of new operators.
+5. char/byte type; fixed-size arrays (`var a integer[10].`); packed value
+   records with explicit layout. This adds the layout facet to MkClass —
+   value vs reference, size, alignment, member offsets — the same facet the
+   compiler consumes in Phase 3.
+6. sizeof/alignof as primitives.
+7. Real FFI: external declarations binding arbitrary C symbols by name
+   (dlsym in interp mode; extern declarations emitted by the compiler).
+   Generalizes procedure[] from a fixed table of 21 to a declared, open
+   registry.
+8. Freestanding runtime core (dalemin): the primitives and object machinery
+   with no stdio dependency, for -ffreestanding targets.
+
+**Exit criteria:** a Dale program that manipulates bits in typed records with
+instance state runs green, and its objects are visible in the dump() census.
+
+### Phase 2 — Modules and reentrancy  (estimate: M–L)
+
+**Goal:** separate compilation units and a frontend that can run in the
+background — the prerequisite for G2 and the attach point for strictness and
+representation selection.
+
+1. A module is a namespace with its own table; `import` at module level
+   (keep #include as legacy textual splicing). The global table becomes a
+   module registry; cycles are detected.
+2. The reentrancy refactor: lexer/parser state (line, lptr, mptr, id, mline,
+   dip1/dip2, currentclass, currentmsg, domain, cmode) moves into a context
+   struct. Mechanical, touches every parser file — the Phase 0 harness
+   protects it.
+3. The `strictness:` module attribute exists and is advisory.
+4. `dale build`: executes the module graph — topological rebuild of affected
+   units only.
+
+**Exit criteria:** two modules where one imports the other; touching the
+imported module reprocesses only it; two parses run concurrently (the
+technical gate for background compilation).
+
+### Phase 3 — Native through C  (estimate: L)
+
+**Goal:** G1 — the same language, compiled.
+
+1. The typed IR (ir.c), produced by sema; make.c constructors become IR
+   builders.
+2. cgen.c: emit portable C11 linking libdale — the primitives as C
+   functions plus class metadata for dynamic sends.
+3. Dispatch strategy: static calls where types are known; stamp-based table
+   dispatch where a send is dynamic (the stamp survives as the dynamic
+   protocol).
+4. The parity harness: every .d test runs interpreted and compiled; outputs
+   must match.
+5. A cross-compile demo: a host binary plus an arm-none-eabi freestanding
+   build of the Phase 1 sample.
+
+**Exit criteria:** SimpleTest and the Phase 1 sample compile and run natively
+with output identical to the interpreter; the ARM build links.
+
+### Phase 4 — The environment  (estimate: M–L)
+
+**Goal:** G2 — incremental compilation in the background, a live image.
+
+1. The dale daemon: inotify file watching, a background job scheduler over
+   the module graph, incremental rebuild of affected modules.
+2. Hot reload: redefine a class or method in a running image; existing
+   instances keep their shape until an explicit migration hook runs —
+   Smalltalk-style swap semantics.
+3. dump() becomes a queryable inspector (`sys inspect: class Foo`), with
+   structured output for the daemon — D7.
+4. Protocol: JSON-RPC over stdio/socket first, LSP later; `dale watch` as
+   the CLI front end.
+
+**Exit criteria:** edit a method in a watched project — the log shows only
+its module recompiling in the background, and the running image picks it up.
+
+### Phase 5 — The memory strictness dial  (estimate: L)
+
+**Goal:** G4 — the programmer chooses how strict memory is, per module.
+
+1. Allocator strategies: manual (malloc/free, today's default), arena /
+   region (request-scoped), traced (dev only), owned.
+2. The `strictness:` attribute turns real:
+
+```
+module kernelheap strictness: manual.   /* C-like: malloc/free, no checks  */
+module drivers   strictness: arena.     /* request-scoped regions          */
+module usb       strictness: owned.     /* Rust-like: enforced at build    */
+```
+
+3. owned mode: affine types and borrow checking on the IR; strict modules
+   must be fully statically typed; destructors / RAII; the interpreter
+   enforces dynamically with warnings as best effort — static enforcement
+   happens at build.
+4. Cross-boundary transfer semantics between modules of different
+   strictness (the ownership equivalent of an unsafe-boundary discipline).
+
+**Exit criteria:** the same program builds in unchecked mode with zero
+overhead and in owned mode rejects a use-after-move at build time; a
+long-running interpreted program holds a flat memory profile in manual (with
+`sys free:`) and arena modes.
+
+### Phase 6 — Data abstraction and AI-assisted selection  (estimate: L — the differentiator)
+
+**Goal:** G5 — the environment picks (or synthesizes) the right
+representation so the designer never optimizes by hand. Built bottom-up:
+
+1. Protocols / abstract classes: a message set with a hidden representation,
+   bound to a concrete class at module link time — the abstraction the
+   language is named for.
+2. Contracts: pre/post conditions, invariants, and complexity annotations on
+   protocol methods — asserted at runtime in interp mode, compiled into
+   generated tests in build mode.
+3. The collection library, written once abstractly — Sequence,
+   OrderedCollection, Map, Set — with multiple representations each:
+   singly-linked list, doubly-linked list, dynamic array (vector), ring
+   buffer, hash table, B-tree.
+4. Usage analysis: a static pass (which selectors are sent, iteration shape,
+   index access, cardinality hints) plus dynamic profiling counters in the
+   interpreter — eval.c is the natural instrumentation point.
+5. The deterministic selector: cost model times usage profile chooses the
+   representation at module build, logs the rationale, and always allows a
+   programmer override.
+6. The same machinery for control structure and algorithms — sorting first:
+   insertion / merge / introsort / counting, selected by N-profile and
+   comparator cost. Control-structure selection is algorithm selection; it
+   needs only the same cost-contract plumbing.
+7. The AI agent tier, in the daemon: (a) explains and challenges selections;
+   (b) synthesizes a new representation as Dale source implementing the
+   protocol when no library representation fits the profile; (c) generates
+   its contract test suite and benchmark; (d) submits it as a patch. Anything
+   the agent produces passes the same gates — protocol conformance, contract
+   tests pass, benchmark beats or matches the incumbent, and human approval
+   where configured. Every selection lands in an audit trail inspectable
+   through the inspector.
+
+Sketch of the designer's experience (design syntax, not implemented):
+
+```
+class SensorLog extends Sequence.   /* abstract: ordered, iterate forward */
+
+/* after a build, the environment reports:
+   SensorLog: representation = singly-linked list
+   rationale: forward iteration only, no index access,
+              no tail deletion, median cardinality 64
+   alternatives rejected: doubly-linked list (+8 bytes per node),
+                          vector (no index access observed)
+   override: class SensorLog representation: vector.            */
+```
+
+**Exit criteria:** a program using abstract Sequence gets a vector when it
+only iterates and indexes; the report explains why; an agent-proposed custom
+representation passes its generated tests and is adopted as a normal reviewed
+patch.
+
+### Phase 7 — Optional long-range  (estimate: XL)
+
+A direct LLVM backend; a bytecode VM for a faster portable interpreter;
+self-hosting the compiler in Dale; image persistence. None of the five goals
+requires this phase — it exists because a language that compiles through C
+eventually wants its own backend.
+
+## 6. Current files: survive, extend, or new
+
+| File (lines) | Fate | Phase |
+|---|---|---|
+| lex.c (117), preproc.c (334) | survive; delimiter fix, module import | 0, 2 |
+| dale1-4.c + expr.c (782) | survive; error recovery, reentrancy refactor | 0, 2 |
+| make.c (233) | extend: layout facet, then IR builders | 1, 3 |
+| eval.c (517) | survives forever: reference interpreter, profiling instrumentation | 4, 6 |
+| symtbl.c (53), hash.c (109) | extend: per-module registry | 2 |
+| dump.c (244) | extend: allocation census (Phase 0), queryable inspector | 0, 4 |
+| objprim.c (60) | extend: allocation tracking, layouts | 0, 1 |
+| daleprm.c (289) | extends into the libdale runtime and the open FFI | 1, 3 |
+| dale.c (178) | becomes the batch driver and daemon entry | 4 |
+| xtdio.c (107), ctype.c (266), lists.c (66) | survive as-is | — |
+| test.c (406) | a standalone C test program, not part of the build (no test.o); keep as reference | — |
+| sema.c, ir.c, cgen.c, borrow.c, usage.c, select.c, daemon | NEW | 1–6 |
+
+Nearly all of today's ~3,600 lines survive. The plan adds components beside
+the 1984 core rather than replacing it.
+
+## 7. Risks and open design questions
+
+1. **Borrow checking grafted onto an optionally-typed dynamic language** is
+   the riskiest component (Phase 5). Mitigation: owned modules must be fully
+   statically typed; the check runs on the IR at build; the interpreter never
+   claims full enforcement (dynamic checks and warnings only).
+2. **Hot reload versus strict memory** — owned objects cannot silently cross
+   a module swap. Mitigation: migration hooks are explicit; strict modules
+   reload conservatively (restart, not swap).
+3. **AI proposals that are wrong or subtly non-conformant.** Mitigation: D5 —
+   the deterministic core always works offline; verification gates on
+   everything; audit trail; approval configurable per project.
+4. **The reentrancy refactor touches every parser file.** Mitigation: Phase
+   0's automated harness runs before and after; the change is mechanical
+   (globals into a context struct).
+5. **K&R heritage versus growth.** Mitigation: modernize to prototyped C
+   file by file as each is touched; keep the 1984 style where it is
+   harmless.
+6. **Scope** — this is years of work for one contributor. Mitigation: phases
+   ship standalone value, and the order above is also the order of value per
+   effort.
+
+Open design questions:
+
+- Value vs reference semantics — proposal: classes are references (today's
+  model), the new packed records are values. Confirm in Phase 1.
+- The error model for compiled code: the interpreter continues on error;
+  native code needs a real model. Proposal: errno-style results plus
+  optional traps — C-like, not exceptions. Decide in Phase 3.
+- How much dynamism compiled code retains: proposal — dynamic sends are
+  legal anywhere but annotated, so cgen knows where table dispatch is
+  required, and the cost stays visible in the build report.
+- Image vs source as truth: proposal — source is truth, the running image is
+  a cache; reload always re-derives from source. Keeps version control
+  meaningful.
+- ABI versioning for hot-swapped modules (Phase 4) and for representation
+  swap boundaries (Phase 6).
+
+## 8. Immediate next steps (PR-sized, in order)
+
+1. Instance variables (2.A.3) — Phase 1 item 1, unblocked by the stamp fix:
+   self binding through dSELF in eval, then instance variable access.
+2. 64-bit arithmetic — Phase 0 item 4: the daleprm.c casts, plus a
+   above-2^31 regression test.
+3. `sys free:` and the allocation census in dump() — Phase 0 item 5;
+   FreeInstance is already there.
+4. Bitwise and shift primitives — Phase 1 item 4.
+5. Delimiter-aware reserved words — Phase 0 item 1.
+6. run_tests.sh — Phase 0 item 6.
+
+Each is one session of work in this project's rhythm: implement,
+regression-test every program, update the manual and known-issues, commit,
+push.

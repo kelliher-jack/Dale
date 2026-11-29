@@ -591,6 +591,13 @@
   2.B  Improvement Opportunities
   -------------------------------
 
+     For the long-range plan - a compiled and interpreted Dale, the
+     programming environment with background incremental compilation,
+     the memory-management strictness dial, and AI-assisted data
+     structure selection - see ROADMAP.md at the repository root
+     (added Nov 2026).  The items below are the 1984 system's own
+     list.
+
   2.B.1  Remove Debug Print Statements
 
      The parser still contains printf/fflush calls that were used
