@@ -4,7 +4,7 @@ CC = gcc
 CFLAGS = -Wall -Wno-extra
 
 # Source files for the interpreter (test.c is excluded — it's a standalone test)
-SRCS = ctype.c dale.c dale1.c dale2.c dale3.c dale4.c \
+SRCS = ctype.c dale.c dale1.c dale2.c dale3.c dale4.c dalemem.c \
        daleprm.c dump.c eval.c expr.c hash.c lex.c \
        lists.c make.c objprim.c preproc.c symtbl.c xtdio.c
 

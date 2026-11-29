@@ -1,3 +1,9 @@
+/* include guard: eval.c (and others) pull this file in both
+   directly and through lists.h - without it the 2.A.17 typedefs
+   would be defined twice (anonymous structs never match) */
+#ifndef DALE_H_INCLUDED
+#define DALE_H_INCLUDED
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -177,4 +183,39 @@ extern OBJPTR ClassSymbol();
 #define MAXPARAMS 20
 #define MAXLOCALS 20
 
+/* ---- memory management (manual 2.A.17) ------------------------------
+   Every Dale object carries a small header before its class pointer:
+
+       [ refcount | permanent flag | class pointer | data ... ]
+
+   Objects created by the parser (AST nodes, literals, classes, symbol
+   buckets, list nodes) are permanent: never freed.  Objects created
+   at run time by NewObject() -- arithmetic results, booleans, new
+   instances, variable-reference wrappers -- are reference counted:
+   variable slots own their values, the temporary stack owns an
+   expression's intermediates until its statement ends, and a method's
+   activation frame releases its locals when the frame closes.  An
+   object dies when its last owner releases it.  Reference cycles are
+   the known gap (mark-and-sweep is the roadmap answer). */
+
+typedef DALE_LONGEST MEMCNT;
+typedef struct memhdr {
+        MEMCNT mh_refs;    /* outstanding owners (permanent: unused) */
+        int    mh_perm;    /* TRUE: parser object, immortal */
+} MEMHDR;
+#define MEMHDRSZ  sizeof(MEMHDR)
+#define MEMHDRPTR(o) ((MEMHDR *)((char *)(o) - POINTERSIZE - MEMHDRSZ))
+
+extern DALE_LONGEST MemLive;   /* objects alive right now */
+extern OBJPTR NewObject();     /* counted run-time allocation (dalemem.c) */
+extern void memretain();       /* take one owner's reference */
+extern void memrelease();      /* drop one owner's reference */
+extern void tmppush();         /* retain + stack for the current statement */
+extern void tmpadopt();        /* stack a value carrying one handoff ref */
+extern int  tmpmark();         /* current temporary-stack depth */
+extern void tmpdrop();         /* release everything above a mark */
+extern OBJPTR MkTmpNum();      /* machine-width integer, counted (make.c) */
+
 /* end of global file */
+
+#endif /* DALE_H_INCLUDED */

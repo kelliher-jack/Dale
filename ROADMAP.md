@@ -58,6 +58,15 @@ one feature, one commit, tests green.
 
 ### 3.1 What exists (verified against the source)
 
+**v1.2 note (Nov 2026):** memory management landed — reference-counted
+lifetimes in code/dalemem.c (manual 2.A.17): statement-end temporaries,
+scope-close activation frames, sys liveobjects (primitive 36), the
+ExprToList head-node leak fixed, methods now return values not frame
+references. Regression: fulltest 70/70, tests/MemoryTest.d 9/9. The
+memory strictness dial (strict vs malloc modes) can now be built on
+counted lifetimes; reference cycles remain the known gap (mark-sweep
+is the answer, MemLive is its hook).
+
 Sizes (v1.1): eval.c 517, daleprm.c 491, dale3.c 418, preproc.c 334,
 ctype.c 266, dalearch.h 254, dump.c 246, make.c 233, dale.c 195, dale2.c 194,
 dale1.c 183, dale.h 180, dale4.c 146, lex.c 122, hash.c 109, xtdio.c 107,

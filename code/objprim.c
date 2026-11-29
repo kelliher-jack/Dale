@@ -18,10 +18,18 @@ OBJPTR NewInstance(ClassPtr,size)
 {
     OBJPTR cptr;
     OBJPTR *iptr;
-  if((cptr=(OBJPTR)malloc(size+POINTERSIZE))) {
-    iptr=cptr;
+    MEMHDR *hdr;
+  /* parser/AST allocation: permanent - counted as alive but never
+     freed by the reference counter (manual 2.A.17).  Run-time value
+     objects come from NewObject() in dalemem.c instead. */
+  if((cptr=(OBJPTR)malloc(size+POINTERSIZE+MEMHDRSZ))) {
+    hdr=(MEMHDR *)cptr;
+    hdr->mh_refs=(MEMCNT)0;
+    hdr->mh_perm=TRUE;
+    iptr=(OBJPTR *)(cptr+MEMHDRSZ);
     iptr[0]=ClassPtr;
-    return(cptr+POINTERSIZE);
+    MemLive++;
+    return(cptr+MEMHDRSZ+POINTERSIZE);
   }
   else memfault();
 }
@@ -31,8 +39,12 @@ FreeInstance(objectptr)
 {
         char *ptr;
 
+        /* frees a list node (parser object) made by NewInstance;
+           the memory header added by the 2.A.17 work sits before the
+           class pointer and must be skipped here too */
         ptr=objectptr;
-        ptr=ptr-POINTERSIZE;
+        ptr=ptr-POINTERSIZE-MEMHDRSZ;
+        MemLive--;
         free(ptr);
 }
 

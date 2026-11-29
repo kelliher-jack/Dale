@@ -25,6 +25,11 @@ parse()
    int i;
    OBJPTR *param[MAXPARAMS],*locs[MAXLOCALS];  /* args for eval */
 
+   /* clean frames: an unread top-level local reads as NULL
+      ("unbound") instead of stack garbage (manual 2.A.17) */
+   for(i=0;i<MAXPARAMS;i++) param[i]=NULL;
+   for(i=0;i<MAXLOCALS;i++) locs[i]=NULL;
+
    eof=0; 
    lptr=0;
    line[0]=0;
@@ -42,8 +47,13 @@ parse()
        if(ClassSymbol(currentobject)==dCLASS) {
          printf("dCLASS: %s.\n",currentobject[5]); fflush(stdout);
        } else {
+         int mark;
+         OBJPTR *tv;
          ReturnFlag=0;   /* top-level statements are not inside any method */
-         eval(currentobject,param,locs);
+         mark = tmpmark();
+         tv = (OBJPTR *)eval(currentobject,param,locs);
+         memrelease(tv);  /* top-level statement values are discarded */
+         tmpdrop(mark);   /* release the statement's temporaries (2.A.17) */
          if(ReturnFlag) {
            printf("warning: return outside of a method\n");
            ReturnFlag=0;

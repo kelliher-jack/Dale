@@ -39,6 +39,7 @@
   OBJPTR iand(),ior(),ixor(),ishl(),ishr(),ibitnot();
   OBJPTR charbits(),shortbits(),intbits(),longbits(),longestbits();
   OBJPTR addrbits(),floatbits(),doublebits();
+  OBJPTR liveobjs();
   OBJPTR (*procedure[])() = {
         iadd,isub,imult,idiv,imod,iequ,inotequ,iless,
         ilessequ,igreater,inotless,iincr,idecr,iprint,
@@ -47,7 +48,9 @@
         iand,ior,ixor,ishl,ishr,ibitnot,
         /* machine architecture widths, 28-35 (manual 2.A.15) */
         charbits,shortbits,intbits,longbits,longestbits,
-        addrbits,floatbits,doublebits
+        addrbits,floatbits,doublebits,
+        /* live object count, 36 (manual 2.A.17) */
+        liveobjs
   };
 
   OBJPTR table[tblsize];

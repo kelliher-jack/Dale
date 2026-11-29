@@ -303,6 +303,9 @@
      33     addrbits (class method - bits in a machine address)
      34     floatbits (class method - bits in a single real)
      35     doublebits (class method - bits in a double real)
+     36     liveobjs    live object count (2.A.17)
+     36     liveobjs (class method - Dale objects alive now,
+            including the integer it returns; 2.A.17)
 
   The width methods (28-35) read the machine architecture profile
   (2.A.15) and make Dale programs width-aware across the
@@ -828,6 +831,62 @@
      tests/fulltest.d (tests 45-62), including the full-ladder
      case 1 | 2 ^ 3 & 4 = 3 and the hex-literal case
      0xFF & 0x0F = 15.
+
+  2.A.17  Memory Management: Reference-Counted Lifetimes
+  (IMPLEMENTED Nov 2026)
+
+  Dale objects are now reclaimed at two deterministic points; a
+  program that loops no longer grows without bound.
+
+  Intermediate results - every object an expression produces on the
+  way (arithmetic and comparison results, booleans, the variable-
+  reference wrappers the evaluator creates for each local mention) -
+  are owned by a temporary stack and released when their statement
+  ends.  A discarded statement such as
+
+      1 + 2;
+
+  costs nothing after the semicolon.
+
+  Local variables are owned by their method's activation frame and
+  released when that frame closes - when the method returns.  An
+  object that ESCAPES survives: storing into a variable takes a
+  reference for the slot (assign, and the ++/-- write-back, release
+  the previous value, so rebinding does not accumulate), and a
+  method's result is handed to its caller with one reference.
+
+      ($
+        var t integer.
+        t <- Point new.          "t's slot owns the instance"
+        ...                      "the frame closes; unreferenced
+      $)                         "objects die with it"
+
+  A method that ends in a bare local variable (acc;) returns its
+  VALUE: the send site dereferences the variable-reference wrapper
+  while the callee's frame is still alive, so returns are values,
+  not dangling references into a dead frame.
+
+  Objects created by the parser - literals, the expression tree,
+  classes, method tables, symbol buckets - are permanent and live
+  for the run.  Objects created at run time (NewObject, dalemem.c)
+  are counted: sys liveobjects (primitive 36) returns how many are
+  alive, which is how the regression suite (tests/MemoryTest.d and
+  the fulltest memoryLoops/memoryScopes/memoryNested/memoryStored
+  sections) proves reclamation - each test asserts the exact change
+  in the live count across a construct.
+
+  Not handled: reference cycles (two objects holding each other
+  never reach zero owners).  The live counter is the hook a future
+  mark-and-sweep collector needs; see the roadmap.
+
+  Porting note: every object carries an 8-byte-plus reference
+  header before its class pointer (dale.h, MEMHDR); NewInstance
+  (parser objects, permanent) and NewObject (run-time values,
+  counted) share the layout, so ClassSymbol()/GetClass() are
+  unchanged.  FreeInstance was adjusted for the header, and the
+  1984 ExprToList() dummy-head leak (one list node per expression
+  evaluation) was found by the counter and fixed in lists.c.
+
 
   2.B  Improvement Opportunities
   -------------------------------

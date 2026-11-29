@@ -141,6 +141,18 @@ DALE_LONGEST num;   /* machine-width integer value (dalearch.h, manual 2.A.15) *
   return(ptr);
 }
 
+OBJPTR MkTmpNum(num)
+DALE_LONGEST num;   /* machine-width value in a COUNTED run-time object
+                       (manual 2.A.17) - unlike MkNum, which builds the
+                       permanent literal objects the parser stores in
+                       the expression tree */
+{
+    OBJPTR *ptr;
+  ptr=(OBJPTR *)NewObject(dINTEGER,POINTERSIZE);
+  ptr[0]=(OBJPTR)num;
+  return((OBJPTR)ptr);
+}
+
 OBJPTR MkLabel(id,class,exprnum)
 char *id;
 OBJPTR *class,exprnum;

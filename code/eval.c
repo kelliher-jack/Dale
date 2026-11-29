@@ -9,6 +9,7 @@
 OBJPTR findprimary();
 OBJPTR evalexpr();
 OBJPTR evalblock();
+static OBJPTR evalexpr0();
 
 /* non-local return state: set when a _return marker is evaluated;
    unwinds block/statement evaluation until the enclosing method's
@@ -42,12 +43,19 @@ OBJPTR eval(object,parameters,locals)
         if((class=ClassSymbol(object)) == dSYMBOL) {
                 if(object[OBJPR] == NULL)
                         printf("unbound symbol %s\n",object[STRPTR]);
+                else memretain(object[OBJPR]);
                 return(object[OBJPR]);
         }
         else if (class == dVAR) {
                         OBJPTR *addr;
-                addr = NewInstance(dADDR,POINTERSIZE);
+                /* a fresh _address wrapper per reference - a run-time
+                   VALUE object (manual 2.A.17).  The temporary stack
+                   owns it until its statement ends, and it carries one
+                   handoff reference for the caller. */
+                addr = NewObject(dADDR,POINTERSIZE);
                 addr[0] = &locals[(int)object[1]];
+                tmppush(addr);
+                memretain(addr);
                 return(addr);
         }
         else if (class == dADDR) {
@@ -57,7 +65,10 @@ OBJPTR eval(object,parameters,locals)
                 return(eval(*address,parameters,locals));
         }
         else if (class == dPARAMETER) {
-                return(parameters[(int)object[1]]);
+                OBJPTR *pv;
+                pv = parameters[(int)object[1]];
+                if(pv != NULL) memretain(pv);
+                return(pv);
         }
         else if (class == dEXPR) {
                 return(evalexpr(ExprToList(object),parameters,locals));
@@ -66,7 +77,10 @@ OBJPTR eval(object,parameters,locals)
                 return(evalexpr(object,parameters,locals));
         }
         else if (class == dPRIM) {
-                return((*procedure[(int)(long)object[0]])(parameters));
+                OBJPTR *pv;
+                pv = (OBJPTR *)(*procedure[(int)(long)object[0]])(parameters);
+                if(pv != NULL) memretain(pv);
+                return(pv);
         }
         else if (class == dBLOCK) {
                 return(evalblock(object,parameters,locals));
@@ -84,6 +98,7 @@ OBJPTR eval(object,parameters,locals)
                 return((OBJPTR)rv);
         }
         else {
+                if(object != NULL) memretain(object);
                 return(object);
         }
 }
@@ -117,8 +132,11 @@ static OBJPTR *blockarg(pexpr,parameters,locals,who)
         FreeInstance(tmp);
         if (blk != NULL && ClassSymbol(blk) != dBLOCK) {
                 blk = (OBJPTR *)eval(blk,parameters,locals);
-                if (blk != NULL && ClassSymbol(blk) == dADDR)
+                tmpadopt(blk);
+                if (blk != NULL && ClassSymbol(blk) == dADDR) {
                         blk = (OBJPTR *)eval(blk,parameters,locals);
+                        tmpadopt(blk);
+                }
         }
         if (blk == NULL || ClassSymbol(blk) != dBLOCK) {
                 printf("%s requires a block argument\n",who);
@@ -133,8 +151,46 @@ OBJPTR evalexpr(expr,penv,locals)
         OBJPTR *locals;  /* local vars environment  */
 
 {
-        OBJPTR *methodtemplate,*methodblock,*class,*classym;
         OBJPTR *parameters[MAXPARAMS],*newlocals[MAXLOCALS];
+        OBJPTR r;
+        int i;
+
+        /* the frame built here doubles as the parameter array of any
+           method invoked from this expression (evalexpr0 fills it in);
+           start both halves clean so unfilled parameter slots read as
+           NULL and the scope-close teardown below never reads garbage */
+        for(i=0;i<MAXPARAMS;i++)
+                parameters[i] = NULL;
+        for(i=0;i<MAXLOCALS;i++)
+                newlocals[i] = NULL;
+
+        r = evalexpr0(expr,penv,locals,parameters,newlocals);
+
+        /* scope close (manual 2.A.17): this activation frame owns the
+           local variables of every method invoked from this
+           expression; release them here, at the end of the
+           activation */
+        for(i=0;i<MAXLOCALS;i++) {
+                if(newlocals[i]) {
+                        memrelease(newlocals[i]);
+                        newlocals[i] = NULL;
+                }
+        }
+        return(r);
+}
+
+static OBJPTR evalexpr0(expr,penv,locals,parameters,newlocals)
+        LIST expr;
+        OBJPTR *penv;    /* enclosing frame, where parameter refs resolve */
+        OBJPTR *locals;  /* local vars environment  */
+        OBJPTR *parameters[];  /* invocation frame (zeroed by evalexpr) */
+        OBJPTR *newlocals[];   /* this activation's local variable slots */
+
+{
+        OBJPTR *methodtemplate,*methodblock,*class,*classym;
+        OBJPTR *invargs[MAXPARAMS];  /* send inputs, kept alive for the
+                                        callee (a method may rebind its
+                                        receiver or arguments mid-call) */
         OBJPTR *primarymsg;
         OBJPTR *subjaddr;   /* address of subject variable, for ++/-- */
         OBJPTR *argblk;     /* block argument for control-flow forms */
@@ -153,11 +209,7 @@ OBJPTR evalexpr(expr,penv,locals)
         /* the environment is only changed when we enter a new          */
         /* class.                                                                                                       */
 
-        /* the frame built here doubles as the parameter array of any
-           method invoked from this expression; start it clean so
-           unfilled parameter slots read as NULL, not stack garbage */
-        for(i=0;i<MAXPARAMS;i++)
-                parameters[i] = NULL;
+        /* the invocation frame arrives zeroed from evalexpr() */
 
         /* Special case: if the subject is a block and the first message is
            whileTrue: or whileFalse:, keep the block UNEVALUATED so the
@@ -176,11 +228,15 @@ OBJPTR evalexpr(expr,penv,locals)
                             && (strcmp((char *)m[STRPTR],"whileTrue:") == 0
                              || strcmp((char *)m[STRPTR],"whileFalse:") == 0))
                                 parameters[0] = subj;  /* keep the block */
-                        else
+                        else {
                                 parameters[0] = eval(subj,penv,locals);
+                                tmpadopt(parameters[0]);
+                        }
                 }
-                else
+                else {
                         parameters[0] = eval(subj,penv,locals);
+                        tmpadopt(parameters[0]);
+                }
         }
         tmp = expr;
         expr = NEXT(expr);  /* strip off subject */
@@ -221,6 +277,7 @@ OBJPTR evalexpr(expr,penv,locals)
                                 printf("unbound variable\n");
                                 return(NULL);
                         }
+                        tmpadopt(parameters[0]);
                         class = GetClass(parameters[0]);
                 }
 
@@ -250,10 +307,17 @@ OBJPTR evalexpr(expr,penv,locals)
                                         == NULL)
                                 return(NULL);
                         if ((*((BOOLEAN *)parameters[0])) ? wantTrue
-                                                         : !wantTrue)
+                                                         : !wantTrue) {
                                 parameters[0] =
                                         (OBJPTR *)eval(argblk,penv,
                                                        locals);
+                                /* adopt the value (its handoff
+                                   reference becomes ours); on a
+                                   non-local return the value and its
+                                   reference ride up untouched */
+                                if(!ReturnFlag)
+                                        tmpadopt(parameters[0]);
+                        }
                         /* otherwise the boolean itself is the result */
                         continue;
                 }
@@ -283,17 +347,27 @@ OBJPTR evalexpr(expr,penv,locals)
                         for(;;) {
                                 cond = (OBJPTR *)eval(condblk,penv,
                                                       locals);
-                                if(ReturnFlag) break;
+                                if(ReturnFlag) {
+                                        if(cond != NULL
+                                           && cond != ReturnValue)
+                                                memrelease(cond);
+                                        break;
+                                }
                                 if (cond == NULL) {
                                         printf("loop condition evaluated"
                                                " to NULL\n");
                                         return(NULL);
                                 }
-                                if (ClassSymbol(cond) == dADDR)
+                                if (ClassSymbol(cond) == dADDR) {
+                                        OBJPTR *cw;
+                                        cw = cond;
                                         cond = (OBJPTR *)eval(cond,
                                                         penv,locals);
+                                        memrelease(cw);
+                                }
                                 if (cond == NULL
                                     || ClassSymbol(cond) != dBOOLEAN) {
+                                        memrelease(cond);
                                         printf("loop condition must be a"
                                                " boolean\n");
                                         return(NULL);
@@ -302,10 +376,30 @@ OBJPTR evalexpr(expr,penv,locals)
                                     ? (*((BOOLEAN *)cond) == 0)
                                     : (*((BOOLEAN *)cond) != 0))
                                         break;  /* condition no longer holds */
-                                (void)eval(argblk,penv,locals);
-                                if(ReturnFlag) break;
+                                /* this iteration's condition object is
+                                   done with - release it before the
+                                   body runs (manual 2.A.17) */
+                                memrelease(cond);
+                                {
+                                        OBJPTR *bd;
+                                        bd = (OBJPTR *)eval(argblk,
+                                                       penv,locals);
+                                        if(ReturnFlag) {
+                                                if(bd != NULL
+                                                   && bd != ReturnValue)
+                                                        memrelease(bd);
+                                                break;
+                                        }
+                                        memrelease(bd);
+                                }
                         }
-                        parameters[0] = cond;  /* final condition value */
+                        /* the final condition value is the result; on
+                           a non-local return that value (and its
+                           reference) rides up untouched instead */
+                        if(!ReturnFlag) {
+                                parameters[0] = cond;
+                                tmpadopt(cond);
+                        }
                         continue;
                 }
                 if ((methodtemplate = findprimary(class,primarymsg[STRPTR],
@@ -337,10 +431,13 @@ OBJPTR evalexpr(expr,penv,locals)
                                 FreeInstance(tmp);
                                 parameters[1] = eval(GetValPtr(expr),
                                                      penv,locals);
+                                tmpadopt(parameters[1]);
                                 if(parameters[1] != NULL
-                                   && ClassSymbol(parameters[1])==dADDR)
+                                   && ClassSymbol(parameters[1])==dADDR) {
                                         parameters[1] = eval(parameters[1],
                                                      penv,locals);
+                                        tmpadopt(parameters[1]);
+                                }
                                 tmp = expr;
                                 expr=NEXT(expr);
                                 FreeInstance(tmp);
@@ -374,19 +471,41 @@ OBJPTR evalexpr(expr,penv,locals)
                                         parameters[pslot+1] =
                                                 eval(GetValPtr(expr),
                                                      penv,locals);
+                                        tmpadopt(parameters[pslot+1]);
                                         if(parameters[pslot+1] != NULL
                                            && ClassSymbol(parameters[pslot+1])
-                                                        ==dADDR)
+                                                        ==dADDR) {
                                                 parameters[pslot+1] =
                                                         eval(parameters[pslot+1],
                                                              penv,locals);
+                                                tmpadopt(parameters[pslot+1]);
+                                        }
                                         tmp = expr;
                                         expr=NEXT(expr);
                                         FreeInstance(tmp);
                                 }
-                                /* eval method in a new environment */
-                                for(i=0;i<MAXLOCALS;i++)
+                                /* eval method in a new environment.
+                                   Scope close (2.A.17): the frame's
+                                   previous bindings are released here.
+                                   The send inputs are kept alive for
+                                   the callee (a method may rebind its
+                                   receiver or arguments mid-call).  A
+                                   result that is a variable-reference
+                                   wrapper is dereferenced HERE, while
+                                   the frame it points into is still
+                                   alive: methods return values, not
+                                   references into their own
+                                   activation. */
+                                for(i=0;i<MAXLOCALS;i++) {
+                                        if(newlocals[i])
+                                                memrelease(newlocals[i]);
                                         newlocals[i] = NULL;
+                                }
+                                for(i=0;i<MAXPARAMS;i++) {
+                                        invargs[i]=parameters[i];
+                                        if(invargs[i])
+                                                memretain(invargs[i]);
+                                }
                                 { int pri = ReturnFlag;
                                 parameters[0] = eval(methodblock,parameters,
                                                      newlocals);
@@ -395,6 +514,22 @@ OBJPTR evalexpr(expr,penv,locals)
                                         parameters[0] = ReturnValue;
                                         ReturnFlag = 0;
                                 }
+                                }
+                                for(i=0;i<MAXPARAMS;i++)
+                                        if(invargs[i])
+                                                memrelease(invargs[i]);
+                                if(!ReturnFlag) {
+                                        if(parameters[0] != NULL
+                                           && ClassSymbol(parameters[0])
+                                                        == dADDR) {
+                                                OBJPTR *rw;
+                                                rw = parameters[0];
+                                                parameters[0] =
+                                                        eval(rw,penv,
+                                                             locals);
+                                                memrelease(rw);
+                                        }
+                                        tmpadopt(parameters[0]);
                                 }
                         }
                         else {  /* binary operater */
@@ -408,14 +543,29 @@ OBJPTR evalexpr(expr,penv,locals)
                                 FreeInstance(tmp);
                                 /* eval parameter in current environment */
                                 parameters[1] = eval(GetValPtr(expr),penv,locals);
-                        if(ClassSymbol(parameters[1])==dADDR)
+                                tmpadopt(parameters[1]);
+                        if(parameters[1] != NULL
+                           && ClassSymbol(parameters[1])==dADDR) {
                                 parameters[1] = eval(parameters[1],penv,locals);
+                                tmpadopt(parameters[1]);
+                        }
                                 tmp = expr;
                                 expr=NEXT(expr);
                                 FreeInstance(tmp);
-                                /* eval method in a new environment */
-                                for(i=0;i<MAXLOCALS;i++)
+                                /* eval method in a new environment
+                                   (frame release, input protection and
+                                   wrapper deref as in the n-ary branch
+                                   above - manual 2.A.17) */
+                                for(i=0;i<MAXLOCALS;i++) {
+                                        if(newlocals[i])
+                                                memrelease(newlocals[i]);
                                         newlocals[i] = NULL;
+                                }
+                                for(i=0;i<MAXPARAMS;i++) {
+                                        invargs[i]=parameters[i];
+                                        if(invargs[i])
+                                                memretain(invargs[i]);
+                                }
                                 { int pri = ReturnFlag;
                                 parameters[0] = eval(methodblock,parameters,newlocals);
                                 if(ReturnFlag && !pri) {
@@ -424,13 +574,39 @@ OBJPTR evalexpr(expr,penv,locals)
                                         ReturnFlag = 0;
                                 }
                                 }
+                                for(i=0;i<MAXPARAMS;i++)
+                                        if(invargs[i])
+                                                memrelease(invargs[i]);
+                                if(!ReturnFlag) {
+                                        if(parameters[0] != NULL
+                                           && ClassSymbol(parameters[0])
+                                                        == dADDR) {
+                                                OBJPTR *rw;
+                                                rw = parameters[0];
+                                                parameters[0] =
+                                                        eval(rw,penv,
+                                                             locals);
+                                                memrelease(rw);
+                                        }
+                                        tmpadopt(parameters[0]);
+                                }
                         }
                 else {  /* template consists of only a primary message */
                         tmp = expr;
                         expr=NEXT(expr);
                         FreeInstance(tmp);
-                        for(i=0;i<MAXLOCALS;i++)
+                        /* scope close + input protection + wrapper
+                           deref as in the branches above (2.A.17) */
+                        for(i=0;i<MAXLOCALS;i++) {
+                                if(newlocals[i])
+                                        memrelease(newlocals[i]);
                                 newlocals[i] = NULL;
+                        }
+                        for(i=0;i<MAXPARAMS;i++) {
+                                invargs[i]=parameters[i];
+                                if(invargs[i])
+                                        memretain(invargs[i]);
+                        }
                         { int pri = ReturnFlag;
                         parameters[0] = eval(methodblock,parameters,newlocals);
                         if(ReturnFlag && !pri) {
@@ -438,6 +614,21 @@ OBJPTR evalexpr(expr,penv,locals)
                                 parameters[0] = ReturnValue;
                                 ReturnFlag = 0;
                         }
+                        }
+                        for(i=0;i<MAXPARAMS;i++)
+                                if(invargs[i])
+                                        memrelease(invargs[i]);
+                        if(!ReturnFlag) {
+                                if(parameters[0] != NULL
+                                   && ClassSymbol(parameters[0])
+                                                == dADDR) {
+                                        OBJPTR *rw;
+                                        rw = parameters[0];
+                                        parameters[0] =
+                                                eval(rw,penv,locals);
+                                        memrelease(rw);
+                                }
+                                tmpadopt(parameters[0]);
                         }
                 }
 
@@ -448,10 +639,16 @@ OBJPTR evalexpr(expr,penv,locals)
                      || strcmp(primarymsg[STRPTR],"--") == 0)) {
                         OBJPTR *slot;
                         slot = (OBJPTR *)subjaddr[0];
+                        /* in-place update: the variable's slot owns its
+                           value - take the new reference before giving
+                           up the old one (manual 2.A.17) */
+                        memretain(parameters[0]);
+                        if(*slot != NULL) memrelease(*slot);
                         *slot = parameters[0];
                 }
         }
         if(ReturnFlag) return(ReturnValue);   /* unwind */
+        memretain(parameters[0]);   /* handoff: one ref for our caller */
         return(parameters[0]);
 }
 
@@ -461,11 +658,11 @@ OBJPTR evalblock(block,parameters,locals)
         /* environments don't change in invocation of a block */
 
 {
-        int ExprPtr;
-        OBJPTR result;
+        int ExprPtr, mark;
+        OBJPTR *prev, *v;
 
         if(ReturnFlag) return(ReturnValue);  /* method already returned */
-        result = NULL;
+        prev = NULL;
         for(ExprPtr=2; ExprPtr < (int)block[0] + 2; ExprPtr++) {
                 OBJPTR *e = (OBJPTR *)block[ExprPtr];
                 /* Skip the implicit 'return self' expression that
@@ -478,10 +675,31 @@ OBJPTR evalblock(block,parameters,locals)
                 if (e != NULL && ClassSymbol(e) == dEXPR
                     && e[0] == dSELF && e[1] == NULL)
                         continue;
-                result = eval(e,parameters,locals);
-                if(ReturnFlag) break;   /* stop at the returning statement */
+                mark = tmpmark();
+                v = eval(e,parameters,locals);
+                if(ReturnFlag) {
+                        /* unwinding a return: release this (dead)
+                           statement's temporaries, drop the value we
+                           were holding, and pass the return value's
+                           reference up untouched */
+                        tmpdrop(mark);
+                        memrelease(prev);
+                        if(v != NULL && v != ReturnValue)
+                                memrelease(v);
+                        return(ReturnValue);
+                }
+                /* the block's value: take our own reference before
+                   releasing the statement's, so the value survives the
+                   drop; then release this statement's temporaries -
+                   intermediate integers die here (manual 2.A.17) -
+                   and let the previous statement's value go */
+                memretain(v);
+                memrelease(v);
+                tmpdrop(mark);
+                memrelease(prev);
+                prev = v;
         }
-        return(result);
+        return((OBJPTR)prev);
 }
 
 OBJPTR findprimary(aClass,PrimaryMsg,rtnblock,env)

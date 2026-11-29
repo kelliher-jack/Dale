@@ -17,7 +17,7 @@ OBJPTR iadd(parameters)
 
         self = parameters[0];
         anInteger = parameters[1];
-        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] + (DALE_LONGEST)anInteger[0]);
         return(ptr);
 }
@@ -29,7 +29,7 @@ OBJPTR isub(parameters)
 
         self = parameters[0];
         anInteger = parameters[1];
-        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] - (DALE_LONGEST)anInteger[0]);
         return(ptr);
 }
@@ -41,7 +41,7 @@ OBJPTR imult(parameters)
 
         self = parameters[0];
         anInteger = parameters[1];
-        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] * (DALE_LONGEST)anInteger[0]);
         return(ptr);
 }
@@ -53,7 +53,7 @@ OBJPTR idiv(parameters)
 
         self = parameters[0];
         anInteger = parameters[1];
-        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] / (DALE_LONGEST)anInteger[0]);
         return(ptr);
 }
@@ -65,7 +65,7 @@ OBJPTR imod(parameters)
 
         self = parameters[0];
         anInteger = parameters[1];
-        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] % (DALE_LONGEST)anInteger[0]);
         return(ptr);
 }
@@ -77,7 +77,7 @@ OBJPTR iequ(parameters)
         BOOLEAN *ptr;
         self = parameters[0];
         anInteger = parameters[1];
-        ptr = (BOOLEAN *)NewInstance(dBOOLEAN,POINTERSIZE);
+        ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
         ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] == (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
 }
@@ -89,7 +89,7 @@ OBJPTR inotequ(parameters)
         BOOLEAN *ptr;
         self = parameters[0];
         anInteger = parameters[1];
-        ptr = (BOOLEAN *)NewInstance(dBOOLEAN,POINTERSIZE);
+        ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
         ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] != (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
 }
@@ -101,7 +101,7 @@ OBJPTR iless(parameters)
         BOOLEAN *ptr;
         self = parameters[0];
         anInteger = parameters[1];
-        ptr = (BOOLEAN *)NewInstance(dBOOLEAN,POINTERSIZE);
+        ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
         ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] < (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
 }
@@ -113,7 +113,7 @@ OBJPTR ilessequ(parameters)
         BOOLEAN *ptr;
         self = parameters[0];
         anInteger = parameters[1];
-        ptr = (BOOLEAN *)NewInstance(dBOOLEAN,POINTERSIZE);
+        ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
         ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] <= (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
 }
@@ -125,7 +125,7 @@ OBJPTR igreater(parameters)
         BOOLEAN *ptr;
         self = parameters[0];
         anInteger = parameters[1];
-        ptr = (BOOLEAN *)NewInstance(dBOOLEAN,POINTERSIZE);
+        ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
         ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] > (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
 }
@@ -137,7 +137,7 @@ OBJPTR inotless(parameters)
         BOOLEAN *ptr;
         self = parameters[0];
         anInteger = parameters[1];
-        ptr = (BOOLEAN *)NewInstance(dBOOLEAN,POINTERSIZE);
+        ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
         ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] >= (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
 }
@@ -149,7 +149,7 @@ OBJPTR iincr(parameters)
         OBJPTR *self;
 
         self = parameters[0];
-        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] + 1);
         return(ptr);
 }
@@ -161,7 +161,7 @@ OBJPTR idecr(parameters)
         OBJPTR *self;
 
         self = parameters[0];
-        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] - 1);
         return(ptr);
 }
@@ -260,16 +260,37 @@ OBJPTR new(parameters)
          */
         class_symbol = lookup(table, (char *)class_def[5]);
 
-        /* Create new instance: nvars pointers worth of storage */
-        return(NewInstance(class_symbol, nvars * POINTERSIZE));
+        /* Create new instance: nvars pointers worth of storage.
+         * A run-time VALUE object (manual 2.A.17): counted, freed when
+         * its last owner releases it.  Instance variable slots start
+         * zeroed (NULL), so an unbound ivar reads as "unbound" instead
+         * of garbage - binding them is the separate instance-variable
+         * work (known issue 3). */
+        {
+                OBJPTR *inst;
+                int i;
+                inst = (OBJPTR *)NewObject(class_symbol,
+                                           nvars * POINTERSIZE);
+                for(i = 0; i < nvars; i++)
+                        inst[i] = NULL;
+                return((OBJPTR)inst);
+        }
 }
 
 OBJPTR assign(parameters)
         OBJPTR *parameters[];
 {
         OBJPTR *address;
+        OBJPTR *old;
 
         address = parameters[0][0];
+        old = *address;
+        /* the variable's slot owns its value (manual 2.A.17): take the
+           new reference before giving up the old one - they may be the
+           same object.  Rebinding a variable releases its previous
+           value, so loops do not accumulate. */
+        memretain(parameters[1]);
+        if(old != NULL) memrelease(old);
         *address = parameters[1];
         return(parameters[1]);
 }
@@ -279,7 +300,7 @@ OBJPTR sysdump(parameters)
 {
         BOOLEAN *ptr;
         dump(table);
-        ptr = (BOOLEAN *)NewInstance(dBOOLEAN,POINTERSIZE);
+        ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
         ptr[0] = 1;
         return((OBJPTR)ptr);
 }
@@ -330,7 +351,7 @@ OBJPTR iand(parameters)
         if(!intarg(anInteger,"&")) return(NULL);
         a = (DALE_LONGEST)self[0];
         b = (DALE_LONGEST)anInteger[0];
-        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)(a & b);
         return(ptr);
 }
@@ -346,7 +367,7 @@ OBJPTR ior(parameters)
         if(!intarg(anInteger,"|")) return(NULL);
         a = (DALE_LONGEST)self[0];
         b = (DALE_LONGEST)anInteger[0];
-        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)(a | b);
         return(ptr);
 }
@@ -362,7 +383,7 @@ OBJPTR ixor(parameters)
         if(!intarg(anInteger,"^")) return(NULL);
         a = (DALE_LONGEST)self[0];
         b = (DALE_LONGEST)anInteger[0];
-        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)(a ^ b);
         return(ptr);
 }
@@ -383,7 +404,7 @@ OBJPTR ishl(parameters)
                 return(NULL);
         }
         bits = DALE_BITS(DALE_LONGEST);
-        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr = NewObject(dINTEGER,POINTERSIZE);
         if(b >= bits)
                 /* every bit shifted out: saturate to zero, the same
                    answer on every machine family (no per-machine
@@ -412,7 +433,7 @@ OBJPTR ishr(parameters)
                 return(NULL);
         }
         bits = DALE_BITS(DALE_LONGEST);
-        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr = NewObject(dINTEGER,POINTERSIZE);
         if(b >= bits)
                 /* arithmetic right shift saturates to the sign fill:
                    all ones for a negative value, zero otherwise */
@@ -431,7 +452,7 @@ OBJPTR ibitnot(parameters)
         OBJPTR *self,*ptr;
 
         self = parameters[0];
-        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)(~(DALE_LONGEST)self[0]);
         return(ptr);
 }
@@ -445,47 +466,59 @@ OBJPTR ibitnot(parameters)
 OBJPTR charbits(parameters)
         OBJPTR *parameters[];
 {
-        return(MkNum(DALE_BITS(DALE_CHAR)));
+        return(MkTmpNum(DALE_BITS(DALE_CHAR)));
 }
 
 OBJPTR shortbits(parameters)
         OBJPTR *parameters[];
 {
-        return(MkNum(DALE_BITS(DALE_SHORT)));
+        return(MkTmpNum(DALE_BITS(DALE_SHORT)));
 }
 
 OBJPTR intbits(parameters)
         OBJPTR *parameters[];
 {
-        return(MkNum(DALE_BITS(DALE_INT)));
+        return(MkTmpNum(DALE_BITS(DALE_INT)));
 }
 
 OBJPTR longbits(parameters)
         OBJPTR *parameters[];
 {
-        return(MkNum(DALE_BITS(DALE_LONG)));
+        return(MkTmpNum(DALE_BITS(DALE_LONG)));
 }
 
 OBJPTR longestbits(parameters)
         OBJPTR *parameters[];
 {
-        return(MkNum(DALE_BITS(DALE_LONGEST)));
+        return(MkTmpNum(DALE_BITS(DALE_LONGEST)));
 }
 
 OBJPTR addrbits(parameters)
         OBJPTR *parameters[];
 {
-        return(MkNum(DALE_BITS(DALE_INTPTR)));
+        return(MkTmpNum(DALE_BITS(DALE_INTPTR)));
 }
 
 OBJPTR floatbits(parameters)
         OBJPTR *parameters[];
 {
-        return(MkNum(DALE_BITS(DALE_FLOAT)));
+        return(MkTmpNum(DALE_BITS(DALE_FLOAT)));
 }
 
 OBJPTR doublebits(parameters)
         OBJPTR *parameters[];
 {
-        return(MkNum(DALE_BITS(DALE_DOUBLE)));
+        return(MkTmpNum(DALE_BITS(DALE_DOUBLE)));
+}
+
+/* ---- live object count, primitive 36 (manual 2.A.17) ----------------
+   The number of Dale objects alive right now, as a counted integer.
+   Includes the integer this message itself returns.  Class method on
+   sys (basedefs.d); the regression tests use it to prove that loops
+   and closed scopes return their objects. */
+
+OBJPTR liveobjs(parameters)
+        OBJPTR *parameters[];
+{
+        return(MkTmpNum(MemLive));
 }

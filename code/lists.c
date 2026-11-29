@@ -34,12 +34,17 @@ LIST ninsert(node, hear)
     return node;
 }
 
-/* ExprToList(expr) — convert a NULL-terminated OBJPTR array into a LIST */
+/* ExprToList(expr) — convert a NULL-terminated OBJPTR array into a LIST.
+   The dummy head node is only the anchor while the list is built: the
+   evaluator walks from the first element and never reads PREV, so the
+   head is freed here instead of leaked.  (Found by the 2.A.17 object
+   counter: one head per evaluation, one more per nested expression,
+   was every statement's fixed leak since 1984.) */
 LIST ExprToList(expr)
     OBJPTR *expr;
 {
     int i;
-    LIST list, lastnode, node;
+    LIST list, lastnode, node, first;
 
     NewExprList(list);
     lastnode = list;
@@ -55,7 +60,9 @@ LIST ExprToList(expr)
         }
     }
 
-    return NEXT(list);
+    first = NEXT(list);
+    FreeInstance(list);
+    return(first);
 }
 
 /* GetValPtr(node) — extract the OBJPTR stored in a LIST node */

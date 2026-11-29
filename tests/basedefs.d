@@ -164,5 +164,10 @@ class sys
     doublebits
       primitive call 35
 
+    /* number of Dale objects alive right now, including the
+       integer this message returns (manual 2.A.17) */
+    liveobjects
+      primitive call 36
+
   instance methods:
 endclass.

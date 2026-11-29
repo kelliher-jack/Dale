@@ -6,10 +6,13 @@
 
    It consolidates the coverage of the individual test files
    (SimpleTest, ControlFlowTest, NaryTest, ReturnTest, IncludeTest,
-   CommentTest, StampTest, PrecedenceTest) so a single run guards
-   every feature.  The machineWidth, bitwise and shifts sections
-   cover the machine-architecture profile (dalearch.h, manual
-   2.A.15) and the bitwise/shift operators (manual 2.A.16).  The individual files remain for focused runs,
+   CommentTest, StampTest, PrecedenceTest, MemoryTest) so a single
+   run guards every feature.  The machineWidth, bitwise and shifts
+   sections cover the machine-architecture profile (dalearch.h,
+   manual 2.A.15) and the bitwise/shift operators (manual 2.A.16);
+   the memoryMgmt section covers reference-counted lifetimes -
+   statement-end temporaries and scope-close locals (dalemem.c,
+   manual 2.A.17).  The individual files remain for focused runs,
    and DumpTest.d stays separate on purpose: its tests print full
    symbol tables and would drown these results.
 
@@ -20,7 +23,7 @@
    has no reflection yet.
 
    Expected result: every Test line shows its documented value,
-   the last line reads "All 62 tests completed", and the
+   the last line reads "All 70 tests completed", and the
    interpreter reports "No errors."
 
    The machineWidth values are for a 64-bit LP64 host (longestbits
@@ -394,6 +397,165 @@ class FullTest
         s lprint;
       $)
 
+    memoryLoops
+      ($
+        var a integer; b integer; i integer; acc integer.
+
+        /*  sys liveobjects (primitive 36) counts every Dale object
+            alive.  Each memory test captures the count before and
+            after a construct and asserts the EXACT delta, so a leak
+            of one object per iteration fails the test.  Two things
+            besides the construct under test appear in every delta:
+            the before-capture's own integer (its variable slot keeps
+            it alive, +1), and the value of the statement before the
+            after-capture, which a block releases only at the NEXT
+            statement - the sentinel statement 0; suppresses that one
+            by leaving a permanent literal pending.               */
+
+        /*  Test 63: about 2100 objects pass through the loop
+            (intermediate integers, condition booleans, variable
+            wrappers); the only survivors are the method's own two
+            loop variables.                                       */
+        i <- 0;
+        acc <- 0;
+        a <- sys liveobjects;
+        ($ i < 300; $) whileTrue:
+          ($
+            i <- i + 1;
+            acc <- acc + i;
+          $);
+        0;
+        b <- sys liveobjects;
+        "Test 63 - 300-iteration loop leaves only its variables (delta 3): " print;
+        (b - a) == 3 print;
+        " " lprint;
+        "  and acc = 45150: " print;
+        acc == 45150 print;
+        " " lprint;
+
+        /*  Test 64: each discarded statement's result is released at
+            the next statement boundary - nothing accumulates.      */
+        a <- sys liveobjects;
+        1 + 2;
+        3 * 4;
+        5 - 1;
+        0;
+        b <- sys liveobjects;
+        /*  Delta arithmetic for the second test in a method: the
+            rebind of a releases the previous capture's integer during
+            the capture statement (after the count is read), and the
+            new one is created after - so paired captures cancel the
+            capture integers and the delta is the residue alone.  */
+        "Test 64 - discarded statements release their results (delta 0): " print;
+        (b - a) == 0 print;
+        " " lprint;
+      $)
+
+    memoryScopes
+      ($
+        var a integer; b integer; r integer.
+
+        /*  Test 65: memoryHog binds two locals; they are released
+            when its activation frame closes, not leaked with it.   */
+        a <- sys liveobjects;
+        (FullTest new) memoryHog;
+        0;
+        b <- sys liveobjects;
+        "Test 65 - callee locals freed at scope close (delta 1): " print;
+        (b - a) == 1 print;
+        " " lprint;
+
+        /*  Test 66: a block's value escapes into r and survives;
+            the block itself leaves nothing behind.                */
+        a <- sys liveobjects;
+        r <- ($ 40 + 2; $);
+        0;
+        b <- sys liveobjects;
+        /*  Paired captures (see Test 64): delta = r's 42 alone. */
+        "Test 66 - block result escapes into r (delta 1, r = 42): " print;
+        (b - a) == 1 print;
+        " " lprint;
+        "  r = 42: " print;
+        r == 42 print;
+        " " lprint;
+      $)
+
+    memoryNested
+      ($
+        var a integer; b integer; x integer; k integer.
+
+        /*  Test 67: the nested sub-results 3 and 7 die with the
+            statement; only x's 21 survives.                        */
+        a <- sys liveobjects;
+        x <- (1 + 2) * (3 + 4);
+        0;
+        b <- sys liveobjects;
+        "Test 67 - nested intermediates freed, x survives (delta 2, x = 21): " print;
+        (b - a) == 2 print;
+        " " lprint;
+        "  x = 21: " print;
+        x == 21 print;
+        " " lprint;
+
+        /*  Test 68: 100 instances created and discarded inside a
+            loop - all 100 freed.                                  */
+        k <- 0;
+        a <- sys liveobjects;
+        ($ k < 100; $) whileTrue:
+          ($
+            k <- k + 1;
+            FullTest new;
+          $);
+        0;
+        b <- sys liveobjects;
+        /*  Paired captures: delta = k's final value alone. */
+        "Test 68 - 100 discarded instances all freed (delta 1): " print;
+        (b - a) == 1 print;
+        " " lprint;
+      $)
+
+    memoryStored
+      ($
+        var a integer; b integer; r2 integer; keep object.
+
+        /*  Test 69: an instance stored into a variable is retained
+            by its slot and survives the statement.                 */
+        a <- sys liveobjects;
+        keep <- FullTest new;
+        0;
+        b <- sys liveobjects;
+        "Test 69 - stored instance survives (delta 2): " print;
+        (b - a) == 2 print;
+        " " lprint;
+
+        /*  Test 70: a value returned from a method escapes into r2;
+            the callee's frame and receiver are still released.     */
+        a <- sys liveobjects;
+        r2 <- (FullTest new) makes42;
+        0;
+        b <- sys liveobjects;
+        /*  Paired captures: delta = r2's 42 alone. */
+        "Test 70 - method return escapes into r2 (delta 1, r2 = 42): " print;
+        (b - a) == 1 print;
+        " " lprint;
+        "  r2 = 42: " print;
+        r2 == 42 print;
+        " " lprint;
+      $)
+
+    memoryHog
+      ($
+        var x integer; y integer.
+        x <- 41;
+        y <- x + 1;
+        0;
+      $)
+
+    makes42
+      ($
+        40 + 2;
+      $)
+
     final
       ($
         /*  a multi-line comment inside the last method, spanning
@@ -401,7 +563,7 @@ class FullTest
             in-block case                                    */
         "Test 32 - code after in-block multi-line comment: " print;
         "ok" lprint;
-        "All 62 tests completed" lprint;
+        "All 70 tests completed" lprint;
       $)
 
 endclass.
@@ -429,6 +591,10 @@ class Main
         (FullTest new) machineWidth;
         (FullTest new) bitwise;
         (FullTest new) shifts;
+        (FullTest new) memoryLoops;
+        (FullTest new) memoryScopes;
+        (FullTest new) memoryNested;
+        (FullTest new) memoryStored;
         (FullTest new) final;
       $)
 
