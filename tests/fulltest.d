@@ -7,7 +7,9 @@
    It consolidates the coverage of the individual test files
    (SimpleTest, ControlFlowTest, NaryTest, ReturnTest, IncludeTest,
    CommentTest, StampTest, PrecedenceTest) so a single run guards
-   every feature.  The individual files remain for focused runs,
+   every feature.  The machineWidth, bitwise and shifts sections
+   cover the machine-architecture profile (dalearch.h, manual
+   2.A.15) and the bitwise/shift operators (manual 2.A.16).  The individual files remain for focused runs,
    and DumpTest.d stays separate on purpose: its tests print full
    symbol tables and would drown these results.
 
@@ -18,8 +20,13 @@
    has no reflection yet.
 
    Expected result: every Test line shows its documented value,
-   the last line reads "All 32 tests completed", and the
+   the last line reads "All 62 tests completed", and the
    interpreter reports "No errors."
+
+   The machineWidth values are for a 64-bit LP64 host (longestbits
+   64, addrbits 64, longbits 64); on a 32-bit build of the same
+   interpreter they report 32 and the wide-value tests wrap at the
+   32-bit word - that is the point of the machine family profile.
 */
 #include "basedefs.d"
 
@@ -284,6 +291,109 @@ class FullTest
         (rt new) caller;
       $)
 
+    machineWidth
+      ($
+        var wide integer; big integer.
+        wide <- 4000000000;
+        wide <- wide + wide;
+        "Test 33 - machine-width addition (4e9 + 4e9 = 8000000000): " print;
+        wide lprint;
+        wide <- 1000000;
+        wide <- wide * wide;
+        "Test 34 - machine-width multiply (1e6 * 1e6 = 1000000000000): " print;
+        wide lprint;
+        big <- 9223372036854775807;
+        "Test 35 - widest positive literal (9223372036854775807): " print;
+        big lprint;
+        wide <- 0 - 9223372036854775807;
+        "Test 36 - widest negative value (0 - max = -9223372036854775807): " print;
+        wide lprint;
+        wide <- 8000000000;
+        wide <- wide / 4;
+        "Test 37 - machine-width division (8000000000 / 4 = 2000000000): " print;
+        wide lprint;
+        "Test 38 - sys charbits (8): " print;
+        sys charbits lprint;
+        "Test 39 - sys shortbits (16): " print;
+        sys shortbits lprint;
+        "Test 40 - sys intbits (32): " print;
+        sys intbits lprint;
+        "Test 41 - sys longbits (64): " print;
+        sys longbits lprint;
+        "Test 42 - sys longestbits (64): " print;
+        sys longestbits lprint;
+        "Test 43 - sys addrbits (64): " print;
+        sys addrbits lprint;
+        "Test 44 - sys floatbits (32) and doublebits (64): " print;
+        sys floatbits print;
+        " " print;
+        sys doublebits lprint;
+      $)
+
+    bitwise
+      ($
+        var b integer.
+        b <- 12 & 10;
+        "Test 45 - bitwise and (12 & 10 = 8): " print;
+        b lprint;
+        b <- 12 | 10;
+        "Test 46 - bitwise or (12 | 10 = 14): " print;
+        b lprint;
+        b <- 12 ^ 10;
+        "Test 47 - bitwise xor (12 ^ 10 = 6): " print;
+        b lprint;
+        b <- ~ 12;
+        "Test 48 - complement (~ 12 = -13): " print;
+        b lprint;
+        b <- ~ 0;
+        "Test 49 - complement of zero (~ 0 = -1): " print;
+        b lprint;
+        b <- -1 & 255;
+        "Test 50 - mask idiom (-1 & 255 = 255): " print;
+        b lprint;
+        b <- 6 & 4 | 1;
+        "Test 51 - & binds tighter than | (6 & 4 | 1 = 5): " print;
+        b lprint;
+        b <- 1 | 2 ^ 3 & 4;
+        "Test 52 - full ladder (1 | 2 ^ 3 & 4 = 3): " print;
+        b lprint;
+        b <- 0xFF & 0x0F;
+        "Test 53 - hex literals (0xFF & 0x0F = 15): " print;
+        b lprint;
+      $)
+
+    shifts
+      ($
+        var s integer.
+        s <- 1 << 10;
+        "Test 54 - left shift (1 << 10 = 1024): " print;
+        s lprint;
+        s <- 1024 >> 10;
+        "Test 55 - right shift (1024 >> 10 = 1): " print;
+        s lprint;
+        s <- 1 << 62;
+        "Test 56 - wide shift (1 << 62 = 4611686018427387904): " print;
+        s lprint;
+        s <- 1 << 63;
+        "Test 57 - sign bit wrap (1 << 63 = -9223372036854775808): " print;
+        s lprint;
+        s <- -16 >> 2;
+        "Test 58 - arithmetic right shift (-16 >> 2 = -4): " print;
+        s lprint;
+        s <- -1 >> 63;
+        "Test 59 - sign fill (-1 >> 63 = -1): " print;
+        s lprint;
+        s <- 5 << 64;
+        "Test 60 - shift count reaches width (5 << 64 = 0): " print;
+        s lprint;
+        s <- 1 << 2 + 3;
+        "Test 61 - + binds tighter than << (1 << 2 + 3 = 32): " print;
+        s lprint;
+        s <- 3 << 4 << 2;
+        "Test 62 - shifts left associative (3 << 4 << 2 = 192): " print;
+        s lprint;
+      $)
+
     final
       ($
         /*  a multi-line comment inside the last method, spanning
@@ -291,7 +401,7 @@ class FullTest
             in-block case                                    */
         "Test 32 - code after in-block multi-line comment: " print;
         "ok" lprint;
-        "All 32 tests completed" lprint;
+        "All 62 tests completed" lprint;
       $)
 
 endclass.
@@ -316,6 +426,9 @@ class Main
         (FullTest new) controlFlow;
         (FullTest new) nary;
         (FullTest new) nonLocalReturn;
+        (FullTest new) machineWidth;
+        (FullTest new) bitwise;
+        (FullTest new) shifts;
         (FullTest new) final;
       $)
 

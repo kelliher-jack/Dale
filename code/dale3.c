@@ -83,9 +83,23 @@ int *idx,*offset;
 OBJPTR searchptr;
 OBJPTR list[];
   {
-      int num,i;
+      DALE_LONGEST num;
+      int i;
           OBJPTR *ptr;
       /* global char id[] */
+    /* prefix complement: ~ x is sugar for the unary message
+       x bitnot on the integer class (primitive 27, manual 2.A.16).
+       It binds tighter than any binary operator, so the operand is
+       a single primary: ~ ~ x nests through this recursion, and a
+       bigger expression takes parentheses: ~ (a + b). */
+    if(match("~")) {
+      if(!primary(list,idx,searchptr,offset)) {
+        error("~ requires an operand");
+        return(TRUE);
+      }
+      list[(*idx)++]=add(table,"bitnot");
+      return(TRUE);
+    }
     if(identifier(id)) {
       if((ptr=blockvar(id,searchptr)))
         list[(*idx)++]=ptr;
@@ -275,10 +289,14 @@ argtypelist()
  *  change are those that mixed operators of different levels
  *  without parentheses.
  *
- *      level 4 (tightest):  *  /  %
- *      level 3:             +  -
- *      level 2:             <  <=  >  >=
- *      level 1 (loosest):   ==  !=
+ *      level 8 (tightest):  *  /  %
+ *      level 7:             +  -
+ *      level 6:             <<  >>
+ *      level 5:             <  <=  >  >=
+ *      level 4:             ==  !=
+ *      level 3:             &
+ *      level 2:             ^
+ *      level 1 (loosest):   |
  *
  *  The evaluator needs no change: a nested expression element in a
  *  binary argument slot is evaluated by the same eval() recursion
@@ -295,13 +313,21 @@ static int binprec(sel)
   char *sel;
 {
   if(strcmp(sel,"*")==0 || strcmp(sel,"/")==0 || strcmp(sel,"%")==0)
-    return(4);
+    return(8);
   if(strcmp(sel,"+")==0 || strcmp(sel,"-")==0)
-    return(3);
+    return(7);
+  if(strcmp(sel,"<<")==0 || strcmp(sel,">>")==0)
+    return(6);
   if(strcmp(sel,"<")==0 || strcmp(sel,"<=")==0
      || strcmp(sel,">")==0 || strcmp(sel,">=")==0)
-    return(2);
+    return(5);
   if(strcmp(sel,"==")==0 || strcmp(sel,"!=")==0)
+    return(4);
+  if(strcmp(sel,"&")==0)
+    return(3);
+  if(strcmp(sel,"^")==0)
+    return(2);
+  if(strcmp(sel,"|")==0)
     return(1);
   return(0);
 }

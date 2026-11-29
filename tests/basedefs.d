@@ -41,6 +41,24 @@ class integer
     >= $ anInteger
       primitive call 10
 
+    & $ anInteger
+      primitive call 22
+
+    | $ anInteger
+      primitive call 23
+
+    ^ $ anInteger
+      primitive call 24
+
+    << $ anInteger
+      primitive call 25
+
+    >> $ anInteger
+      primitive call 26
+
+    bitnot
+      primitive call 27
+
     ++
       primitive call 11
 
@@ -121,6 +139,30 @@ class sys
 
     dumpend
       primitive call 21
+
+    charbits
+      primitive call 28
+
+    shortbits
+      primitive call 29
+
+    intbits
+      primitive call 30
+
+    longbits
+      primitive call 31
+
+    longestbits
+      primitive call 32
+
+    addrbits
+      primitive call 33
+
+    floatbits
+      primitive call 34
+
+    doublebits
+      primitive call 35
 
   instance methods:
 endclass.

@@ -10,8 +10,12 @@ SRCS = ctype.c dale.c dale1.c dale2.c dale3.c dale4.c \
 
 OBJS = $(SRCS:.c=.o)
 
+
 dale: $(OBJS)
 	$(CC) $(CFLAGS) -o dale $(OBJS)
+
+# headers every object depends on (forces rebuilds when they change)
+$(OBJS): dale.h dalearch.h hash.h lists.h
 
 clean:
 	rm -f $(OBJS) dale

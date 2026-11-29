@@ -3,6 +3,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "dalearch.h"   /* machine architecture profile - the fixed-width
+                           family and DALE_LONGEST (manual 2.A.15) */
+
 #ifndef TRUE
 #define TRUE  1
 #define FALSE 0

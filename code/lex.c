@@ -16,11 +16,16 @@
 int reserved(char *p);
 
 int number(val)
-  int val[];
+  DALE_LONGEST val[];
 {
-  int k,minus,base;
+  DALE_LONGEST k;   /* the literal accumulates at machine width
+                       (dalearch.h); values beyond the widest integer
+                       wrap, as in C.  Was int - the 32-bit truncation
+                       point for literals (manual 2.A.15). */
+  int minus,base;
   char c;
-  k=minus=1;
+  k=1;              /* enter the sign-scan loop once; k doubles as its flag */
+  minus=1;
   base=10;  /* start with base 10 */
   while(k){
     k=0;

@@ -133,7 +133,7 @@ OBJPTR list[];
 }
 
 OBJPTR MkNum(num)
-int num;
+DALE_LONGEST num;   /* machine-width integer value (dalearch.h, manual 2.A.15) */
 {
     OBJPTR *ptr;
   ptr=NewInstance(dINTEGER,POINTERSIZE);

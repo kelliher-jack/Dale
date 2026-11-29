@@ -125,12 +125,12 @@ primitive(ptr)
         OBJPTR *ptr;
   {
     char token;
-    int  addr;
+    DALE_LONGEST addr;   /* number() hands back a machine-width value */
 
     if(!match("primitive")) return(0);
     if(match("call")) {
       number(&addr);
-      *ptr = MkCall(addr);
+      *ptr = MkCall((int)addr);   /* primitive table index, always small */
       return(TRUE);
     }
     if(match("code"))

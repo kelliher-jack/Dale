@@ -191,7 +191,9 @@ static void printexpr(OBJPTR *ptr, int space)
         }
         else if (cptr == (OBJPTR *)dINTEGER) {
             tab(space + 2);
-            printf("NUMBER %d\n", (int)(long)((OBJPTR *)ptr[i])[0]);
+            fputs("NUMBER ", stdout);
+            printf(DALE_LONGEST_FMT, (DALE_LONGEST)((OBJPTR *)ptr[i])[0]);
+            putchar(EOL);
         }
         else if (cptr == (OBJPTR *)dLABEL)
             printspec("LABEL", (OBJPTR *)ptr[i], space + 2);

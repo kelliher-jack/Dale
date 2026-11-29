@@ -36,10 +36,18 @@
   OBJPTR iadd(),isub(),imult(),idiv(),imod(),iequ(),inotequ(),iless();
   OBJPTR ilessequ(),igreater(),inotless(),iincr(),idecr(),iprint();
   OBJPTR ilprint(),bprint(),slprint(),oprint(),assign(),sysdump(),new(),dumpend();
+  OBJPTR iand(),ior(),ixor(),ishl(),ishr(),ibitnot();
+  OBJPTR charbits(),shortbits(),intbits(),longbits(),longestbits();
+  OBJPTR addrbits(),floatbits(),doublebits();
   OBJPTR (*procedure[])() = {
         iadd,isub,imult,idiv,imod,iequ,inotequ,iless,
         ilessequ,igreater,inotless,iincr,idecr,iprint,
-        ilprint,bprint,slprint,oprint,assign,sysdump,new,dumpend
+        ilprint,bprint,slprint,oprint,assign,sysdump,new,dumpend,
+        /* bitwise and shift operators, 22-27 (manual 2.A.16) */
+        iand,ior,ixor,ishl,ishr,ibitnot,
+        /* machine architecture widths, 28-35 (manual 2.A.15) */
+        charbits,shortbits,intbits,longbits,longestbits,
+        addrbits,floatbits,doublebits
   };
 
   OBJPTR table[tblsize];
@@ -63,12 +71,21 @@ main(argc,argv)
   init_table(table,tblsize);
 
   /* initialization of predefined diphthongs (,),;,($ and } */
+  /* dip1 holds the single-character delimiters preprocess()
+     blank-pads so they lex as their own tokens even written tight.
+     '&' has been there since 1984; '|' '^' '~' joined it with the
+     bitwise operators (manual 2.A.16).  Two-character operators
+     (== != <= >= ++ -- << >>) are not padded: they must stay
+     space-delimited tokens, as they always have. */
   dip1[0]='(';
   dip1[1]=')';
   dip1[2]=';';
   dip1[3]='&';
   dip1[4]='$';
-  dip1ptr=5;
+  dip1[5]='|';
+  dip1[6]='^';
+  dip1[7]='~';
+  dip1ptr=8;
   dip2[0]='(';
   dip2[1]='$';
   dip2[2]='$';

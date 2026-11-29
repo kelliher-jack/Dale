@@ -3,6 +3,13 @@
 
 extern void dump(OBJPTR table[]);
 
+/* ---- integer arithmetic ---------------------------------------------
+   Every integer value is machine-width (DALE_LONGEST, dalearch.h):
+   64 bits on LP64/LLP64 hosts, 32 on ILP32, 16 on the small micros.
+   The interpreter's old 32-bit truncation -- every operation went
+   through (int) casts -- is gone; extraction is a single cast to
+   the widest type.  manual 2.A.15. */
+
 OBJPTR iadd(parameters)
         OBJPTR *parameters[];
 {
@@ -11,7 +18,7 @@ OBJPTR iadd(parameters)
         self = parameters[0];
         anInteger = parameters[1];
         ptr = NewInstance(dINTEGER,POINTERSIZE);
-        ptr[0] = (OBJPTR)((int)self[0] + (int)anInteger[0]);
+        ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] + (DALE_LONGEST)anInteger[0]);
         return(ptr);
 }
         
@@ -23,7 +30,7 @@ OBJPTR isub(parameters)
         self = parameters[0];
         anInteger = parameters[1];
         ptr = NewInstance(dINTEGER,POINTERSIZE);
-        ptr[0] = (OBJPTR)((int)self[0] - (int)anInteger[0]);
+        ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] - (DALE_LONGEST)anInteger[0]);
         return(ptr);
 }
         
@@ -35,7 +42,7 @@ OBJPTR imult(parameters)
         self = parameters[0];
         anInteger = parameters[1];
         ptr = NewInstance(dINTEGER,POINTERSIZE);
-        ptr[0] = (OBJPTR)((int)self[0] * (int)anInteger[0]);
+        ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] * (DALE_LONGEST)anInteger[0]);
         return(ptr);
 }
         
@@ -47,7 +54,7 @@ OBJPTR idiv(parameters)
         self = parameters[0];
         anInteger = parameters[1];
         ptr = NewInstance(dINTEGER,POINTERSIZE);
-        ptr[0] = (OBJPTR)((int)self[0] / (int)anInteger[0]);
+        ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] / (DALE_LONGEST)anInteger[0]);
         return(ptr);
 }
 
@@ -59,7 +66,7 @@ OBJPTR imod(parameters)
         self = parameters[0];
         anInteger = parameters[1];
         ptr = NewInstance(dINTEGER,POINTERSIZE);
-        ptr[0] = (OBJPTR)((int)self[0] % (int)anInteger[0]);
+        ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] % (DALE_LONGEST)anInteger[0]);
         return(ptr);
 }
 
@@ -71,7 +78,7 @@ OBJPTR iequ(parameters)
         self = parameters[0];
         anInteger = parameters[1];
         ptr = (BOOLEAN *)NewInstance(dBOOLEAN,POINTERSIZE);
-        ptr[0] = (BOOLEAN)((int)self[0] == (int)anInteger[0]);
+        ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] == (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
 }
 
@@ -83,7 +90,7 @@ OBJPTR inotequ(parameters)
         self = parameters[0];
         anInteger = parameters[1];
         ptr = (BOOLEAN *)NewInstance(dBOOLEAN,POINTERSIZE);
-        ptr[0] = (BOOLEAN)((int)self[0] != (int)anInteger[0]);
+        ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] != (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
 }
 
@@ -95,7 +102,7 @@ OBJPTR iless(parameters)
         self = parameters[0];
         anInteger = parameters[1];
         ptr = (BOOLEAN *)NewInstance(dBOOLEAN,POINTERSIZE);
-        ptr[0] = (BOOLEAN)((int)self[0] < (int)anInteger[0]);
+        ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] < (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
 }
 
@@ -107,7 +114,7 @@ OBJPTR ilessequ(parameters)
         self = parameters[0];
         anInteger = parameters[1];
         ptr = (BOOLEAN *)NewInstance(dBOOLEAN,POINTERSIZE);
-        ptr[0] = (BOOLEAN)((int)self[0] <= (int)anInteger[0]);
+        ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] <= (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
 }
 
@@ -119,7 +126,7 @@ OBJPTR igreater(parameters)
         self = parameters[0];
         anInteger = parameters[1];
         ptr = (BOOLEAN *)NewInstance(dBOOLEAN,POINTERSIZE);
-        ptr[0] = (BOOLEAN)((int)self[0] > (int)anInteger[0]);
+        ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] > (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
 }
 
@@ -131,7 +138,7 @@ OBJPTR inotless(parameters)
         self = parameters[0];
         anInteger = parameters[1];
         ptr = (BOOLEAN *)NewInstance(dBOOLEAN,POINTERSIZE);
-        ptr[0] = (BOOLEAN)((int)self[0] >= (int)anInteger[0]);
+        ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] >= (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
 }
 
@@ -143,7 +150,7 @@ OBJPTR iincr(parameters)
 
         self = parameters[0];
         ptr = NewInstance(dINTEGER,POINTERSIZE);
-        ptr[0] = (OBJPTR)((int)self[0] + 1);
+        ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] + 1);
         return(ptr);
 }
 
@@ -155,7 +162,7 @@ OBJPTR idecr(parameters)
 
         self = parameters[0];
         ptr = NewInstance(dINTEGER,POINTERSIZE);
-        ptr[0] = (OBJPTR)((int)self[0] - 1);
+        ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] - 1);
         return(ptr);
 }
 
@@ -165,7 +172,7 @@ OBJPTR iprint(parameters)
         OBJPTR *self;
 
         self = parameters[0];
-        printf("%d",(int)self[0]);
+        printf(DALE_LONGEST_FMT,(DALE_LONGEST)self[0]);
         fflush(stdout);
         return(parameters[0]);
 }
@@ -176,7 +183,8 @@ OBJPTR ilprint(parameters)
         OBJPTR *self;
 
         self = parameters[0];
-        printf("%d\n",(int)self[0]);
+        printf(DALE_LONGEST_FMT,(DALE_LONGEST)self[0]);
+        putchar(EOL);
         fflush(stdout);
         return(parameters[0]);
 }
@@ -214,7 +222,7 @@ OBJPTR oprint(parameters)
         if(class == dSTRING)
                 printf("%s",(char *)self);
         else if(class == dINTEGER)
-                printf("%d",(int)(long)self[0]);
+                printf(DALE_LONGEST_FMT,(DALE_LONGEST)self[0]);
         else if(class == dBOOLEAN)
                 printf("%s",*((BOOLEAN*)self) ? "TRUE" : "FALSE");
         else
@@ -286,4 +294,198 @@ OBJPTR dumpend(parameters)
          * so the send can be chained. */
         DumpFlag = TRUE;
         return(parameters[0]);
+}
+
+
+/* ---- bitwise and shift operators, primitives 22-27 (manual 2.A.16) --
+   Operate on the full machine-width integer (DALE_LONGEST, dalearch.h),
+   two's complement.  The parser treats them as ordinary binary
+   messages; precedence comes from the binreassoc() pass (dale3.c,
+   manual 2.A.14), and prefix ~ is sugar for the unary message
+   bitnot.  Shift counts are defined: negative is an error; a count
+   >= the machine width saturates (<< to 0, >> to the sign fill), so
+   a shift means the same thing on every machine family.  Arguments
+   must be integers: the evaluator does not type-check binary
+   arguments, so each operator checks its own. */
+
+static int intarg(o,who)
+        OBJPTR *o;
+        char *who;
+{
+        if(o == NULL || ClassSymbol(o) != dINTEGER) {
+                printf("%s requires integer arguments\n",who);
+                return(FALSE);
+        }
+        return(TRUE);
+}
+
+OBJPTR iand(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *self,*ptr,*anInteger;
+        DALE_LONGEST a,b;
+
+        self = parameters[0];
+        anInteger = parameters[1];
+        if(!intarg(anInteger,"&")) return(NULL);
+        a = (DALE_LONGEST)self[0];
+        b = (DALE_LONGEST)anInteger[0];
+        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr[0] = (OBJPTR)(a & b);
+        return(ptr);
+}
+
+OBJPTR ior(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *self,*ptr,*anInteger;
+        DALE_LONGEST a,b;
+
+        self = parameters[0];
+        anInteger = parameters[1];
+        if(!intarg(anInteger,"|")) return(NULL);
+        a = (DALE_LONGEST)self[0];
+        b = (DALE_LONGEST)anInteger[0];
+        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr[0] = (OBJPTR)(a | b);
+        return(ptr);
+}
+
+OBJPTR ixor(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *self,*ptr,*anInteger;
+        DALE_LONGEST a,b;
+
+        self = parameters[0];
+        anInteger = parameters[1];
+        if(!intarg(anInteger,"^")) return(NULL);
+        a = (DALE_LONGEST)self[0];
+        b = (DALE_LONGEST)anInteger[0];
+        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr[0] = (OBJPTR)(a ^ b);
+        return(ptr);
+}
+
+OBJPTR ishl(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *self,*ptr,*anInteger;
+        DALE_LONGEST a,b,bits;
+
+        self = parameters[0];
+        anInteger = parameters[1];
+        if(!intarg(anInteger,"<<")) return(NULL);
+        a = (DALE_LONGEST)self[0];
+        b = (DALE_LONGEST)anInteger[0];
+        if(b < 0) {
+                printf("negative shift count\n");
+                return(NULL);
+        }
+        bits = DALE_BITS(DALE_LONGEST);
+        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        if(b >= bits)
+                /* every bit shifted out: saturate to zero, the same
+                   answer on every machine family (no per-machine
+                   count masking as bare hardware does) */
+                ptr[0] = (OBJPTR)(DALE_LONGEST)0;
+        else
+                /* left shift wraps modulo the machine width, two's
+                   complement, exactly like C's unsigned shifts */
+                ptr[0] = (OBJPTR)(DALE_LONGEST)((DALE_ULONGEST)a << b);
+        return(ptr);
+}
+
+OBJPTR ishr(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *self,*ptr,*anInteger;
+        DALE_LONGEST a,b,bits;
+
+        self = parameters[0];
+        anInteger = parameters[1];
+        if(!intarg(anInteger,">>")) return(NULL);
+        a = (DALE_LONGEST)self[0];
+        b = (DALE_LONGEST)anInteger[0];
+        if(b < 0) {
+                printf("negative shift count\n");
+                return(NULL);
+        }
+        bits = DALE_BITS(DALE_LONGEST);
+        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        if(b >= bits)
+                /* arithmetic right shift saturates to the sign fill:
+                   all ones for a negative value, zero otherwise */
+                ptr[0] = (OBJPTR)((a < 0) ? (DALE_LONGEST)-1
+                                          : (DALE_LONGEST)0);
+        else
+                /* arithmetic shift, as on every two's-complement
+                   target (the machines Dale runs on) */
+                ptr[0] = (OBJPTR)(a >> b);
+        return(ptr);
+}
+
+OBJPTR ibitnot(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *self,*ptr;
+
+        self = parameters[0];
+        ptr = NewInstance(dINTEGER,POINTERSIZE);
+        ptr[0] = (OBJPTR)(~(DALE_LONGEST)self[0]);
+        return(ptr);
+}
+
+/* ---- machine architecture introspection, primitives 28-35 -----------
+   The width, in bits, of each fixed-width family member on THIS
+   machine, from the dalearch.h profile -- comparable across the
+   8/16/32/64-bit families.  Class methods on sys (basedefs.d);
+   manual 2.A.15. */
+
+OBJPTR charbits(parameters)
+        OBJPTR *parameters[];
+{
+        return(MkNum(DALE_BITS(DALE_CHAR)));
+}
+
+OBJPTR shortbits(parameters)
+        OBJPTR *parameters[];
+{
+        return(MkNum(DALE_BITS(DALE_SHORT)));
+}
+
+OBJPTR intbits(parameters)
+        OBJPTR *parameters[];
+{
+        return(MkNum(DALE_BITS(DALE_INT)));
+}
+
+OBJPTR longbits(parameters)
+        OBJPTR *parameters[];
+{
+        return(MkNum(DALE_BITS(DALE_LONG)));
+}
+
+OBJPTR longestbits(parameters)
+        OBJPTR *parameters[];
+{
+        return(MkNum(DALE_BITS(DALE_LONGEST)));
+}
+
+OBJPTR addrbits(parameters)
+        OBJPTR *parameters[];
+{
+        return(MkNum(DALE_BITS(DALE_INTPTR)));
+}
+
+OBJPTR floatbits(parameters)
+        OBJPTR *parameters[];
+{
+        return(MkNum(DALE_BITS(DALE_FLOAT)));
+}
+
+OBJPTR doublebits(parameters)
+        OBJPTR *parameters[];
+{
+        return(MkNum(DALE_BITS(DALE_DOUBLE)));
 }
