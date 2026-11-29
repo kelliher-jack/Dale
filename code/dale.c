@@ -16,6 +16,9 @@
   FILE  *inp,    /* source input file id   */
         *outp, /* output file id         */
         *inp2;   /* aux file id (includes) */
+
+  char  maindir[DIRSIZE];  /* directory of the main source file */
+  char  srcdir[DIRSIZE];   /* directory of the file being read  */
     
   OBJPTR *currentclass;
   OBJPTR *currentmsg;
@@ -113,6 +116,13 @@ main(argc,argv)
     getarg(i,s,100,argc,argv);
     /* normalize(s,"D"); */
     strcpy(t,s);
+    /* record the source file's directory for #include resolution */
+    { char *sl;
+      sl=strrchr(s,'/');
+      if(sl==NULL) maindir[0]=0;
+      else { strncpy(maindir,s,(int)(sl-s)); maindir[sl-s]=0; }
+    }
+    strcpy(srcdir,maindir);
     if ((inp=fopen(s,"r"))==NULL) {
       fprintf(stdout,"  can't open file %s\n",s);
       exit(1);

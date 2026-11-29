@@ -180,6 +180,83 @@ int inchar()
 }
 
 /*
+ * #include "file" support.
+ *
+ * doinclude() examines the freshly read line.  If it is an
+ * #include directive the named file is opened and becomes the
+ * active input file (inp2); the file being left is suspended on a
+ * small stack so includes may nest.  The file name is resolved
+ * relative to the directory of the file containing the directive
+ * (absolute paths also work).  Returns TRUE if the line was an
+ * #include directive (and must not be delivered to the parser),
+ * FALSE for an ordinary line.
+ */
+
+#define INCMAX 5                 /* max nested include files */
+#define INCMESG 120
+
+static FILE *incstack[INCMAX];        /* suspended include files */
+static char incdir[INCMAX][DIRSIZE];  /* their directories */
+static int incdepth = 0;              /* number of suspended files */
+static char incmsg[INCMESG];          /* error message buffer */
+
+static int doinclude()
+  {
+    char name[100],path[DIRSIZE],*p,*q;
+    FILE *f;
+
+    p = line;
+    while(*p==' ' || *p=='\t') p++;
+    if(*p != '#') return(FALSE);
+    p++;
+    if(strncmp(p,"include",7) != 0) return(FALSE);
+    p += 7;
+    while(*p==' ' || *p=='\t') p++;
+    if(*p != '"')
+      { error("#include expects \"file\""); kill(); return(TRUE); }
+    p++;
+    q = name;
+    while(*p && *p!='"' && (q-name) < 99) *q++ = *p++;
+    if(*p != '"' || q==name)
+      { error("bad #include file name"); kill(); return(TRUE); }
+    *q = 0;
+    /* absolute path, else relative to the including file's dir */
+    if(name[0]=='/') strcpy(path,name);
+    else if(srcdir[0]) sprintf(path,"%s/%s",srcdir,name);
+    else strcpy(path,name);
+    if((f=fopen(path,"r"))==NULL)
+      {
+        sprintf(incmsg,"can't open include file %s",path);
+        error(incmsg);
+        kill();
+        return(TRUE);
+      }
+    if(incdepth >= INCMAX)
+      {
+        fclose(f);
+        error("#include nested too deep");
+        kill();
+        return(TRUE);
+      }
+    /* suspend the current include file (the main file is never
+       suspended; it stays in inp) */
+    if(inp2 != NULL)
+      {
+        incstack[incdepth] = inp2;
+        strcpy(incdir[incdepth],srcdir);
+        incdepth++;
+      }
+    inp2 = f;
+    /* srcdir becomes the directory of the included file */
+      { char *sl;
+        sl = strrchr(path,'/');
+        if(sl==NULL) srcdir[0]=0;
+        else { strncpy(srcdir,path,(int)(sl-path)); srcdir[sl-path]=0; }
+      }
+    return(TRUE);
+  }
+
+/*
  * do_inline() - Precondition before calling: current charactor <ch or gch> in
  * the line input buffer <line> is a 0. i.e. the buffer is empty.
  * 
@@ -205,10 +282,24 @@ void do_inline()
       line[lptr++]=k;
      }
     line[lptr]=0;  /* append null */
+    /* #include "file" directive - splice the named file in at this
+       point; the directive line itself is never delivered to the
+       parser */
+    if(doinclude())
+      { kill(); continue; }
     if(k==EOF)
      {
       fclose(unit);
-      if(inp2){inp2=NULL;}
+      if(inp2){
+        if(incdepth>0) {          /* resume the suspended include file */
+          inp2=incstack[--incdepth];
+          strcpy(srcdir,incdir[incdepth]);
+        }
+        else {                    /* resume the main source file */
+          inp2=NULL;
+          strcpy(srcdir,maindir);
+        }
+      }
       else {eof=1; inp=NULL;}
      }
     if(lptr)

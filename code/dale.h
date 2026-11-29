@@ -45,6 +45,7 @@ extern void *malloc(size_t);
 #define mpmax linemax
 #define dipsize 30
 #define tblsize 128
+#define DIRSIZE 256           /* max path length for #include files */
 
 #define ch line[lptr]
 #define nch (line[lptr] ? line[lptr+1] : 0)
@@ -85,6 +86,8 @@ extern char id[linesize];
 extern int  lptr,mptr;
 extern int  errcnt, eof, cmode;
 extern FILE *inp,*outp,*inp2;
+extern char maindir[DIRSIZE];  /* directory of the main source file */
+extern char srcdir[DIRSIZE];   /* directory of the file being read  */
 
 /* external functions */
 extern char *getarg();
