@@ -54,10 +54,10 @@ OBJPTR eval(object,parameters,locals)
                 return(parameters[(int)object[1]]);
         }
         else if (class == dEXPR) {
-                return(evalexpr(ExprToList(object),locals));
+                return(evalexpr(ExprToList(object),parameters,locals));
         }
         else if (class == dEXPRLIST) {
-                return(evalexpr(object,locals));
+                return(evalexpr(object,parameters,locals));
         }
         else if (class == dPRIM) {
                 return((*procedure[(int)(long)object[0]])(parameters));
@@ -109,8 +109,9 @@ static OBJPTR *blockarg(pexpr,parameters,locals,who)
         return(blk);
 }
 
-OBJPTR evalexpr(expr,locals)
+OBJPTR evalexpr(expr,penv,locals)
         LIST expr;
+        OBJPTR *penv;    /* enclosing frame, where parameter refs resolve */
         OBJPTR *locals;  /* local vars environment  */
 
 {
@@ -134,6 +135,12 @@ OBJPTR evalexpr(expr,locals)
         /* the environment is only changed when we enter a new          */
         /* class.                                                                                                       */
 
+        /* the frame built here doubles as the parameter array of any
+           method invoked from this expression; start it clean so
+           unfilled parameter slots read as NULL, not stack garbage */
+        for(i=0;i<MAXPARAMS;i++)
+                parameters[i] = NULL;
+
         /* Special case: if the subject is a block and the first message is
            whileTrue: or whileFalse:, keep the block UNEVALUATED so the
            condition can be re-evaluated on each loop iteration. */
@@ -152,10 +159,10 @@ OBJPTR evalexpr(expr,locals)
                              || strcmp((char *)m[STRPTR],"whileFalse:") == 0))
                                 parameters[0] = subj;  /* keep the block */
                         else
-                                parameters[0] = eval(subj,parameters,locals);
+                                parameters[0] = eval(subj,penv,locals);
                 }
                 else
-                        parameters[0] = eval(subj,parameters,locals);
+                        parameters[0] = eval(subj,penv,locals);
         }
         tmp = expr;
         expr = NEXT(expr);  /* strip off subject */
@@ -190,7 +197,7 @@ OBJPTR evalexpr(expr,locals)
                                 printf("unbound variable\n");
                                 return(NULL);
                         }
-                        parameters[0] = eval(*address,parameters,locals);
+                        parameters[0] = eval(*address,penv,locals);
                         if(parameters[0] == NULL) {
                                 printf("unbound variable\n");
                                 return(NULL);
@@ -219,14 +226,14 @@ OBJPTR evalexpr(expr,locals)
                                         wantTrue ? "ifTrue:" : "ifFalse:");
                                 return(NULL);
                         }
-                        if ((argblk = blockarg(&expr,parameters,locals,
+                        if ((argblk = blockarg(&expr,penv,locals,
                                         wantTrue ? "ifTrue:" : "ifFalse:"))
                                         == NULL)
                                 return(NULL);
                         if ((*((BOOLEAN *)parameters[0])) ? wantTrue
                                                          : !wantTrue)
                                 parameters[0] =
-                                        (OBJPTR *)eval(argblk,parameters,
+                                        (OBJPTR *)eval(argblk,penv,
                                                        locals);
                         /* otherwise the boolean itself is the result */
                         continue;
@@ -249,13 +256,13 @@ OBJPTR evalexpr(expr,locals)
                                 return(NULL);
                         }
                         condblk = parameters[0];
-                        if ((argblk = blockarg(&expr,parameters,locals,
+                        if ((argblk = blockarg(&expr,penv,locals,
                                         isTrueLoop ? "whileTrue:"
                                                    : "whileFalse:"))
                                         == NULL)
                                 return(NULL);
                         for(;;) {
-                                cond = (OBJPTR *)eval(condblk,parameters,
+                                cond = (OBJPTR *)eval(condblk,penv,
                                                       locals);
                                 if (cond == NULL) {
                                         printf("loop condition evaluated"
@@ -264,7 +271,7 @@ OBJPTR evalexpr(expr,locals)
                                 }
                                 if (ClassSymbol(cond) == dADDR)
                                         cond = (OBJPTR *)eval(cond,
-                                                        parameters,locals);
+                                                        penv,locals);
                                 if (cond == NULL
                                     || ClassSymbol(cond) != dBOOLEAN) {
                                         printf("loop condition must be a"
@@ -275,7 +282,7 @@ OBJPTR evalexpr(expr,locals)
                                     ? (*((BOOLEAN *)cond) == 0)
                                     : (*((BOOLEAN *)cond) != 0))
                                         break;  /* condition no longer holds */
-                                (void)eval(argblk,parameters,locals);
+                                (void)eval(argblk,penv,locals);
                         }
                         parameters[0] = cond;  /* final condition value */
                         continue;
@@ -288,8 +295,79 @@ OBJPTR evalexpr(expr,locals)
                 }
                 if (methodtemplate[1])
                         if(methodtemplate[4]) {
-                                printf("n-ary parameters not implemented yet\n");
-                                return(NULL);
+                                /* n-ary keyword message.  The expression
+                                   list interleaves keyword parts and
+                                   arguments; argument j binds to
+                                   parameters[template slot 4*j+1], the
+                                   same slot blockvar() gives the method
+                                   body's parameter references.  Limited
+                                   to 5 arguments by MAXPARAMS. */
+                                int pslot;
+                                OBJPTR *kw;
+
+                                /* first argument follows the message */
+                                tmp = expr;
+                                if((expr=NEXT(expr)) == NULL) {
+                                        printf("missing parameter for %s message\n",
+                                                        primarymsg[STRPTR]);
+                                        FreeInstance(tmp);
+                                        return(NULL);
+                                }
+                                FreeInstance(tmp);
+                                parameters[1] = eval(GetValPtr(expr),
+                                                     penv,locals);
+                                if(parameters[1] != NULL
+                                   && ClassSymbol(parameters[1])==dADDR)
+                                        parameters[1] = eval(parameters[1],
+                                                     penv,locals);
+                                tmp = expr;
+                                expr=NEXT(expr);
+                                FreeInstance(tmp);
+                                /* remaining keyword parts and arguments */
+                                for(pslot=4;
+                                    pslot+1 < MAXPARAMS
+                                    && methodtemplate[pslot]!=NULL;
+                                    pslot+=4) {
+                                        if(expr == NULL) {
+                                                printf("missing parameter for %s message\n",
+                                                                primarymsg[STRPTR]);
+                                                return(NULL);
+                                        }
+                                        kw = (OBJPTR *)GetValPtr(expr);
+                                        if(kw == NULL
+                                           || strcmp((char *)kw[STRPTR],
+                                                     (char *)methodtemplate[pslot]) != 0) {
+                                                printf("keyword %s expected in %s message\n",
+                                                                (char *)methodtemplate[pslot],
+                                                                primarymsg[STRPTR]);
+                                                return(NULL);
+                                        }
+                                        tmp = expr;
+                                        expr=NEXT(expr);
+                                        FreeInstance(tmp);
+                                        if(expr == NULL) {
+                                                printf("missing parameter for %s message\n",
+                                                                primarymsg[STRPTR]);
+                                                return(NULL);
+                                        }
+                                        parameters[pslot+1] =
+                                                eval(GetValPtr(expr),
+                                                     penv,locals);
+                                        if(parameters[pslot+1] != NULL
+                                           && ClassSymbol(parameters[pslot+1])
+                                                        ==dADDR)
+                                                parameters[pslot+1] =
+                                                        eval(parameters[pslot+1],
+                                                             penv,locals);
+                                        tmp = expr;
+                                        expr=NEXT(expr);
+                                        FreeInstance(tmp);
+                                }
+                                /* eval method in a new environment */
+                                for(i=0;i<MAXLOCALS;i++)
+                                        newlocals[i] = NULL;
+                                parameters[0] = eval(methodblock,parameters,
+                                                     newlocals);
                         }
                         else {  /* binary operater */
                                 tmp = expr;
@@ -301,9 +379,9 @@ OBJPTR evalexpr(expr,locals)
                                 }
                                 FreeInstance(tmp);
                                 /* eval parameter in current environment */
-                                parameters[1] = eval(GetValPtr(expr),parameters,locals);
+                                parameters[1] = eval(GetValPtr(expr),penv,locals);
                         if(ClassSymbol(parameters[1])==dADDR)
-                                parameters[1] = eval(parameters[1],parameters,locals);
+                                parameters[1] = eval(parameters[1],penv,locals);
                                 tmp = expr;
                                 expr=NEXT(expr);
                                 FreeInstance(tmp);
