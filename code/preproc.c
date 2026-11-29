@@ -5,6 +5,12 @@ int inbyte();
 int inchar();
 void do_inline();
 
+/* TRUE while preprocess() is scanning the body of a comment that
+   spans line boundaries.  While set, a freshly read line is comment
+   text: doinclude() must not treat an #include directive found there
+   as a real directive (files are spliced in only outside comments). */
+static int incomment = 0;
+
 /*
  * Preprocessor Module
  *
@@ -70,11 +76,26 @@ void preprocess()
         {
           inchar();
           inchar();
+          incomment = TRUE;
           while((ch!='*') | (nch!='/'))
             {
+              if(ch==0)
+                {
+                  /* End of line inside the comment.  Refill the buffer
+                     WITHOUT consuming a character: inchar() would call
+                     do_inline() and then return (and thereby consume)
+                     the first character of the new line, which used to
+                     destroy a closing marker that started the next
+                     line.  After the refill, loop back and re-test
+                     ch/nch at the start of the fresh line. */
+                  do_inline();
+                  if(eof)break;
+                  continue;
+                }
               inchar();
               if(eof)break;
             }
+          incomment = FALSE;
           inchar();
           inchar();
         }
@@ -205,6 +226,8 @@ static int doinclude()
     char name[100],path[DIRSIZE],*p,*q;
     FILE *f;
 
+    if(incomment) return(FALSE);  /* inside a comment: this line is
+                                     comment text, not a directive */
     p = line;
     while(*p==' ' || *p=='\t') p++;
     if(*p != '#') return(FALSE);
