@@ -502,34 +502,64 @@
      tests/IncludeTest.d includes it (3/3).  Nested includes
      verified two levels deep.  (Commit f5d96ca.)
 
-  2.A.10  Multi-Line Comments Eat the Source File (found Nov 2026)
+  2.A.10  Multi-Line Comments -- IMPLEMENTED (Nov 2026)
 
-     A /* ... */ comment spanning more than one line swallows the
-     rest of the source file ("not a dale statement" on an empty
-     line, then "*** 1 ERRORS FOUND ***").  In preprocess()
-     (preproc.c) the comment loop consumes the terminating '*' of
-     '*/' whenever the '*/' arrives via a mid-comment line refill:
-     inchar() returns (and thereby consumes) the character that
-     triggered the refill, so the '*/' pair is never recognized and
-     scanning continues to EOF.  Workaround: single-line comments
-     only.  (Not yet fixed.)
+     A /* ... */ comment may now span lines.  The 1984 bug: in
+     preprocess()'s comment loop (preproc.c), reaching the end of a
+     line inside a comment called inchar(), whose do_inline()
+     refill returns (and thereby consumes) the first character of
+     the next line -- destroying a closing '*/' that started that
+     line, so scanning ran on to EOF and swallowed the rest of the
+     file.  Fix (commit 6b56518): when ch==0 inside the comment,
+     call do_inline() directly (no character is consumed) and
+     re-test ch/nch at the start of the fresh line.  A guard was
+     also added: an #include directive on a line freshly read
+     while inside a comment is comment text and is never spliced
+     in (doinclude() checks the incomment flag).  Verified by
+     tests/CommentTest.d (5/5): a file-leading multi-line comment
+     with the closer alone on its own line (the original symptom),
+     comments between statements, an include directive inside a
+     comment, single-line comments, in-block comments, and a
+     trailing comment at EOF.
 
-  2.A.11  Symbol Stamp Order Bug -- Early Buckets Unstamped (found
+  2.A.11  Symbol Stamp Order -- IMPLEMENTED (Nov 2026)
+
+     insert() stamps each new symbol bucket with the class of the
+     dSYMBOL global; until Nov 2026 dSYMBOL was the 21st add in
+     dale.c's init sequence, so the 15 buckets created before it
+     (dCLASS through dSELF, including "self", "integer" and
+     "string") carried a NULL class stamp and eval() fell through
+     every class branch for them, returning the raw bucket.  Fix
+     (commit 459e67a): dSYMBOL is now created first; the _symbol
+     bucket's own NULL stamp is harmless (it is only ever compared
+     against, never evaluated).  Consequences: an explicit self
+     reference now reports "unbound symbol self" instead of
+     silently evaluating to the raw bucket, and base class names
+     referenced in expressions now resolve to their class objects
+     through eval()'s dSYMBOL branch.  evalblock() still skips the
+     implicit 'return self' expression (see 2.A.5) -- note that a
+     bare self; statement compiles to the same [dSELF,NULL] shape
+     and is skipped the same way.  Binding self to the current
+     receiver is the follow-up that comes with instance variables
+     (2.A.3).  Verified by tests/StampTest.d (3/3); full suite
+     shows no regressions.
+
+  2.A.12  Identifiers Must Not Start With a Reserved Word (found
           Nov 2026)
 
-     In dale.c's main(), dSELF ("self", 15th) and 14 other d* symbol
-     buckets are created BEFORE dSYMBOL ("_symbol", 21st) is
-     assigned, and insert() stamps each new bucket with
-     NewInstance(dSYMBOL,...) -- NULL at that point.  Those 15
-     buckets therefore have a NULL class pointer, so eval() of any
-     of them falls through every class branch and returns the raw
-     bucket.  In practice the implicit 'return self' appended by the
-     parser used to return the dSELF bucket itself and clobber
-     block results; evalblock() now skips that expression (see
-     2.A.5).  Explicit 'self' remains unbound.  Fix: move the
-     dSYMBOL=add(table,"_symbol") line to the top of the init
-     sequence; binding 'self' to the current receiver is the larger
-     follow-up.  (Not yet fixed.)
+     reserved() in lex.c and match() in preproc.c compare by
+     prefix: streq() returns the length of the keyword when the
+     identifier merely starts with it.  Any identifier beginning
+     with return, var, instance, endclass, external, primitive,
+     internal, goto or label is therefore rejected as an
+     identifier -- e.g. a method named returnsSelf fails with
+     "missing ENDCLASS.", and at statement level the "return"
+     prefix is consumed, leaving "sSelf".  The prefix behavior is
+     load-bearing: it is why a return statement parses as return
+     at all, so a proper fix means delimiter-aware matching
+     throughout the tokenizer.  Until then, do not begin
+     identifiers with a reserved word (StampTest.d uses
+     yieldsSelf).
 
   2.B  Improvement Opportunities
   -------------------------------
