@@ -35,6 +35,15 @@
   and a primitive call mechanism that bridges Dale code to C
   functions compiled into the interpreter.
 
+  Integers are full machine width - 64 bits on a 64-bit host, 32
+  on a 32-bit host - defined by a machine architecture profile
+  (dalearch.h) that lets the same interpreter source compile from
+  pre-ANSI K&R C on the old 8/16-bit machines to current C and C++
+  (see 2.A.15), and Dale programs can query every member of the
+  fixed-width family at runtime.  The bitwise and shift operators
+  &, |, ^, ~, << and >> round out the system-programming
+  arithmetic (see 2.A.16).
+
   Dale is a pure object-oriented language in the Smalltalk tradition:
   every value is an object, computation proceeds by sending messages
   to objects, and the interpreter maintains a single global symbol
@@ -140,12 +149,17 @@
 
   is parsed as (10 + 20) print: messages chain left to right.  The
   binary operators have a C-like precedence hierarchy (2.A.14),
-  tightest first:
+  tightest first - the full C ladder including the bitwise and
+  shift operators (2.A.16):
 
      *  /  %            (multiplicative)
      +  -               (additive)
+     <<  >>             (shift)
      <  <=  >  >=       (relational)
      ==  !=             (equality)
+     &                  (bitwise and)
+     ^                  (bitwise xor)
+     |                  (bitwise or)
 
   All levels are left-associative, so 10 - 2 - 3 is (10 - 2) - 3,
   and 2 + 3 * 4 is 2 + (3 * 4) = 14.  Parentheses override as
@@ -209,7 +223,9 @@
 
   1.3.1  integer
 
-  Stores a single integer value.  Primitives:
+  Stores a single machine-width integer value (64 bits on a
+  64-bit host, 32 on a 32-bit host - the machine address word;
+  see 2.A.15).  Primitives:
 
      Index  Operation
      0      + (addition)
@@ -229,6 +245,14 @@
             to the receiving variable, see 2.A.1)
      13     print (print integer without newline)
      14     lprint (print integer with newline)
+     22     & $ anInteger (bitwise and)
+     23     | $ anInteger (bitwise or)
+     24     ^ $ anInteger (bitwise xor)
+     25     << $ anInteger (left shift)
+     26     >> $ anInteger (right shift)
+     27     bitnot (one's complement; the prefix operator ~ is
+            sugar for this message - see 2.A.16 for operator
+            semantics and precedence)
 
   1.3.2  boolean
 
@@ -270,6 +294,22 @@
             immediately, at the call point)
      21     dumpend (class method - defers the symbol table dump
             to the end of execution; see 2.A.13)
+     28     charbits (class method - bits in the machine byte)
+     29     shortbits (class method - bits in a halfword)
+     30     intbits (class method - bits in the compiler's int)
+     31     longbits (class method - bits in the compiler's long)
+     32     longestbits (class method - bits in a Dale integer,
+            the machine address word)
+     33     addrbits (class method - bits in a machine address)
+     34     floatbits (class method - bits in a single real)
+     35     doublebits (class method - bits in a double real)
+
+  The width methods (28-35) read the machine architecture profile
+  (2.A.15) and make Dale programs width-aware across the
+  8/16/32/64-bit machine families: sys longestbits answers "how
+  wide is an integer here?" and sys addrbits answers "how wide is
+  an address here?" - comparable with C on the older 8-bit
+  machines, the 32-bit families, and current 64-bit machines.
 
   1.3.8  Internal Types
 
@@ -605,10 +645,14 @@
      Binary operators now bind by level, tightest first, all left-
      associative, as in C:
 
-        level 4:  *  /  %
-        level 3:  +  -
-        level 2:  <  <=  >  >=
-        level 1:  ==  !=
+        level 8:  *  /  %
+        level 7:  +  -
+        level 6:  <<  >>
+        level 5:  <  <=  >  >=
+        level 4:  ==  !=
+        level 3:  &
+        level 2:  ^
+        level 1:  |
 
      Implemented as a parse-time re-association pass (binreassoc()
      in dale3.c, called from expression() in dale2.c just before
@@ -636,9 +680,154 @@
      1 < 2 == 3 < 4 evaluates (both sides are booleans).
 
      Verified by tests/PrecedenceTest.d (12/12) and the new
-     consolidated tests/fulltest.d (32/32); the rest of the suite
-     shows no regressions and SimpleTest is now 15/15.  (Commit
-     3d63697.)
+     consolidated tests/fulltest.d (32/32 at the time); the rest
+     of the suite shows no regressions and SimpleTest is now
+     15/15.  (Commit 3d63697.)
+
+     EXTENDED (Nov 2026, with 2.A.16): the ladder grew from four
+     levels to the full C set when the bitwise and shift operators
+     arrived - << >> between additive and relational, & ^ |
+     below equality.  The relative order of the original four
+     levels is unchanged, so programs that do not use the new
+     operators parse exactly as before.  fulltest.d is now
+     62/62.
+
+  2.A.15  Machine Architecture Profile and Machine-Width
+          Integers (IMPLEMENTED Nov 2026)
+
+     Dale integers are now full machine width, and the inter-
+     preter's source is written against a machine architecture
+     profile, code/dalearch.h, so one source tree compiles across
+     machine families: pre-ANSI K&R C on 8/16-bit hosted targets,
+     K&R/C89/C99 on 32-bit targets, and LP64 Unix / LLP64
+     Windows / C++ on 64-bit targets.
+
+     The profile defines the fixed-width family - the machine's
+     natural widths:
+
+        DALE_CHAR     the machine byte
+        DALE_SHORT    halfword integer
+        DALE_INT      the compiler's int
+        DALE_LONG     the compiler's long
+        DALE_LONGEST  the widest integer that fits in a machine
+                      address: THE WIDTH OF A DALE INTEGER
+        DALE_ULONGEST same width, unsigned (bitmask operations)
+        DALE_INTPTR   integer that holds a machine address
+        DALE_FLOAT    single real
+        DALE_DOUBLE   double real
+        DALE_REAL     the interpreter's preferred real (double)
+
+     Dale stores integer values in object slots the size of a
+     pointer, so the language integer is the machine's address-
+     word integer - 16 bits on the 16-bit machines, 32 on ILP32,
+     64 on LP64/LLP64 - exactly as C's int and long tracked the
+     word on the older 8/16/32-bit families.  Do not raise
+     DALE_LONGEST above the pointer width; wider values would
+     truncate (dalearch.h documents every override).
+
+     Dale programs read the family widths at runtime through the
+     sys class methods of 1.3.7 (primitives 28-35).  For example,
+     on the 64-bit port host:
+
+        sys longestbits lprint;     (prints 64)
+        sys addrbits lprint;        (prints 64)
+
+     What changed inside the interpreter: every integer operation
+     previously cast through (int) - 32-bit truncating arithmetic
+     on a 64-bit host (the old 2.B.4 finding) - and the literal
+     scanner accumulated in an int.  Both now use DALE_LONGEST
+     throughout (daleprm.c arithmetic and printing, lex.c
+     number(), make.c MkNum, dump.c).  Literal accumulation wraps
+     past the widest integer, as in C.  Hex (0x) and octal
+     (leading 0) literals work at full width.
+
+     The header selects family members with #ifdef ladders keyed
+     on compiler macros (first match wins): _WIN64 -> long long;
+     __LP64__ / _LP64 / __64BIT__ -> long; __AVR__ / __MSP430__
+     / __SDCC__ -> int; fallback -> long (the classic K&R model
+     where long == the address word).  Every member can be pinned
+     from the compiler command line (-DDALE_LONGEST_TYPEDEF=int
+     for a 16-bit museum target, -DDALE_INTPTR_TYPEDEF=long for
+     far/segmented pointers).  The header uses ONLY
+     #ifdef/#ifndef/#define/typedef - no #if, no #elif, no
+     string-literal concatenation, no prototypes - so it pre-
+     processes and compiles under pre-ANSI K&R C as well as
+     C89/C99/C11 and C++.  Verified on the port host: gcc
+     -std=c89 -pedantic, -std=c99, g++, the LP64-undefined
+     fallback branch, and explicit typedef overrides (a full
+     32-bit build additionally needs 32-bit system headers,
+     gcc -m32, which the port host does not have installed).
+
+     Verified by the machineWidth section of tests/fulltest.d
+     (tests 33-44): 64-bit arithmetic through 9223372036854775807,
+     the widest literals, and all eight width queries.  On a
+     32-bit build of the same interpreter the width methods
+     report 32 and the wide-value tests wrap at the 32-bit word -
+     that is the machine family profile working as designed.
+
+  2.A.16  Bitwise and Shift Operators (IMPLEMENTED Nov 2026)
+
+     The integer class gained the bitwise and shift operators as
+     binary methods (primitives 22-27, basedefs.d):
+
+        22     &   (bitwise and)
+        23     |   (bitwise or)
+        24     ^   (bitwise xor)
+        25     <<  (left shift)
+        26     >>  (right shift)
+        27     bitnot (unary complement; the prefix operator ~ is
+               sugar for this message)
+
+     They operate on the full machine-width integer (2.A.15),
+     two's complement:
+
+        12 & 10 = 8      12 | 10 = 14     12 ^ 10 = 6
+        ~ 12 = -13       ~ 0 = -1         -1 & 255 = 255
+
+     Prefix ~ binds tighter than any binary operator; its operand
+     is a single primary, so ~ x + 1 is (~ x) + 1, ~ ~ x nests,
+     and a bigger expression takes parentheses: ~ (a + b).
+
+     Precedence: the operators join the hierarchy of 2.A.14,
+     which is now the full C ladder - << >> between additive and
+     relational, & ^ | below equality, all left-associative.
+     Note the classic C pitfall is inherited: & binds looser
+     than ==, so 8 & 4 == 4 parses as 8 & (4 == 4), a boolean
+     where an integer is required - the operator then reports
+     "& requires integer arguments".  Write (8 & 4) == 4 for the
+     comparison.
+
+     Shift semantics are defined cross-machine, not inherited
+     from bare hardware:
+
+        - the count must be an integer; a negative count is an
+          error ("negative shift count")
+        - a count >= the machine width saturates: a << width = 0,
+          and a >> width = 0 for a >= 0 or -1 for a < 0 (the
+          arithmetic sign fill) - the same answer on every
+          machine family, where bare hardware would mask the
+          count differently per machine
+        - << wraps modulo the machine width, two's complement:
+          1 << 63 = -9223372036854775808 on a 64-bit host
+        - >> is an arithmetic (sign-propagating) shift on the
+          two's-complement machines Dale targets: -16 >> 2 = -4
+
+     Both operands must be integers; anything else reports
+     "<op> requires integer arguments" (the evaluator does not
+     type-check binary arguments, so each operator checks its
+     own).
+
+     Tokenization: the single-character operators are blank-
+     padded by the preprocessor's diphthong table (& has been
+     since 1984; | ^ ~ were added with this change), so they
+     tokenize even written tight (12&10).  The two-character
+     operators (<< >>) must stay space-delimited, like every
+     other two-character operator (== != <= >= ++ --).
+
+     Verified by the bitwise and shifts sections of
+     tests/fulltest.d (tests 45-62), including the full-ladder
+     case 1 | 2 ^ 3 & 4 = 3 and the hex-literal case
+     0xFF & 0x0F = 15.
 
   2.B  Improvement Opportunities
   -------------------------------
@@ -670,14 +859,17 @@
      simply clears the current line).  Better synchronization and
      recovery would improve the development experience.
 
-  2.B.4  Integer Truncation on 64-bit
+  2.B.4  Integer Truncation on 64-bit -- RESOLVED (Nov 2026)
 
-     Several primitives still cast pointer values to int for
-     arithmetic (e.g., (int)self[0]).  On 64-bit systems, this
-     truncates pointers.  While this works for small integer
-     values stored as pointers, it is technically undefined
-     behavior.  A long-term fix would use intptr_t or a tagged
-     value representation.
+     Was: every integer operation cast through (int) - 32-bit
+     truncating arithmetic on a 64-bit host - and the literal
+     scanner accumulated in an int, so values above 2^31 wrapped
+     and wide literals misparsed.
+
+     Fix: the machine architecture profile (dalearch.h, 2.A.15).
+     Arithmetic, literals, printing and the dump now use
+     DALE_LONGEST - the machine address-word integer - throughout;
+     verified by fulltest.d tests 33-37.
 
   2.B.5  Test Suite Expansion
 
@@ -765,7 +957,10 @@
   Key functions:
      number(val)    - parse an integer literal (supports +/- signs,
                       octal prefix 0, and hex prefix 0x).  Returns
-                      the value in val[0].
+                      the value in val[0] at machine width
+                      (DALE_LONGEST since Nov 2026 - see 2.A.15;
+                      it was an int, the literal half of the old
+                      32-bit truncation).
      identifier(id) - parse an identifier (letters, digits, hyphens,
                       underscores; must start with a letter or
                       underscore).  Checks the reserved-word list
@@ -986,11 +1181,29 @@
      19     sysdump      dump the symbol table (immediately)
      20     new          create a new instance of a class
      21     dumpend      defer the symbol table dump to end of run
+     22     iand         bitwise and (2.A.16)
+     23     ior          bitwise or (2.A.16)
+     24     ixor         bitwise xor (2.A.16)
+     25     ishl         left shift (2.A.16)
+     26     ishr         right shift (2.A.16)
+     27     ibitnot      one's complement / prefix ~ (2.A.16)
+     28     charbits     sys: bits in the machine byte (2.A.15)
+     29     shortbits    sys: bits in a halfword (2.A.15)
+     30     intbits      sys: bits in the compiler's int (2.A.15)
+     31     longbits     sys: bits in the compiler's long (2.A.15)
+     32     longestbits  sys: bits in a Dale integer (2.A.15)
+     33     addrbits     sys: bits in a machine address (2.A.15)
+     34     floatbits    sys: bits in a single real (2.A.15)
+     35     doublebits   sys: bits in a double real (2.A.15)
 
   Each primitive creates a new object via NewInstance() to hold
   the result, following the Smalltalk convention that primitives
   do not mutate their arguments (except for assign, which modifies
-  the addressed location).
+  the addressed location).  Integer arithmetic (0-12, 22-27)
+  extracts and stores values at machine width, DALE_LONGEST
+  (2.A.15); the bitwise operators (22-27) verify their argument
+  is an integer, since the evaluator does not type-check binary
+  arguments.
 
 
   3.8  Symbol Table (symtbl.c, hash.c)
@@ -1204,6 +1417,16 @@
      lptr, mptr, errcnt, eof, cmode, OptionL (state variables)
      inp, outp, inp2 (FILE pointers)
      All function prototypes (scan, add, lookup, match, etc.)
+
+  Since Nov 2026, dale.h includes dalearch.h, the machine archi-
+  tecture profile (2.A.15): the fixed-width family (DALE_CHAR,
+  DALE_SHORT, DALE_INT, DALE_LONG, DALE_LONGEST/DALE_ULONGEST,
+  DALE_INTPTR, DALE_FLOAT, DALE_DOUBLE, DALE_REAL), the
+  DALE_LONGEST_FMT printf format, and the DALE_BITS(t) width
+  macro.  It is written to compile under pre-ANSI K&R C, C89 and
+  later, and C++, and selects family members per machine class
+  with #ifdef ladders (see 2.A.15 for the selection order and
+  the command-line overrides).
 
 
   4.2  dale.c -- Main Program
@@ -1746,5 +1969,8 @@
   This manual was generated from direct reading of the Dale
   interpreter source code (all .c and .h files in the code/
   directory) and from the test files in the tests/ directory.
-  It reflects the state of the code as of October 2026, including
-  the 64-bit port and restoration work.
+  It reflects the state of the code as of November 2026,
+  including the 64-bit port and restoration work, C-like
+  operator precedence, the machine architecture profile and
+  machine-width integers (2.A.15), and the bitwise and shift
+  operators (2.A.16).

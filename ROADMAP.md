@@ -58,10 +58,13 @@ one feature, one commit, tests green.
 
 ### 3.1 What exists (verified against the source)
 
-Sizes: eval.c 517, preproc.c 334, daleprm.c 289, ctype.c 266, dale3.c 254,
-dump.c 244, make.c 233, dale2.c 192, dale1.c 183, dale.c 178, dale.h 176,
-dale4.c 146, lex.c 117, hash.c 109, xtdio.c 107, lists.c 66, objprim.c 60,
-symtbl.c 53, lists.h 53, hash.h 55, expr.c 7.
+Sizes (v1.1): eval.c 517, daleprm.c 491, dale3.c 418, preproc.c 334,
+ctype.c 266, dalearch.h 254, dump.c 246, make.c 233, dale.c 195, dale2.c 194,
+dale1.c 183, dale.h 180, dale4.c 146, lex.c 122, hash.c 109, xtdio.c 107,
+lists.c 66, objprim.c 60, hash.h 55, symtbl.c 53, lists.h 53, expr.c 7 —
+about 3,750 lines of interpreter .c plus ~540 of headers, and the unbuilt
+test.c (406). tests/ holds the ten maintained .d files (nine programs plus
+basedefs.d, consolidated by fulltest.d) and eleven 1984-era scratch files.
 
 What it does well:
 
@@ -85,8 +88,15 @@ What it does well:
   language, and a C-like Dale needs that operator vocabulary for bitwise and
   shift work.
 - **FFI scaffolding**: external/internal method markers and the
-  `primitive call N` mechanism — a fixed 21-entry C function table
+  `primitive call N` mechanism — a fixed 36-entry C function table
   (procedure[] in dale.c). The shape of a real FFI, currently hardwired.
+- **A machine architecture profile** (dalearch.h, Nov 2026): the
+  fixed-width family selected per machine class by K&R-safe #ifdef
+  ladders, DALE_LONGEST as the address-word integer, runtime width
+  introspection (sys charbits...doublebits), and full machine-width
+  arithmetic with the bitwise and shift operators on the full C
+  precedence ladder — the G3 arithmetic base, done (manual 2.A.15,
+  2.A.16).
 - **Debugging infrastructure**: dump() walks the entire symbol table in
   human-readable form (opt-in since Nov 2026: `sys dumpend` / `-dumptable`),
   and -L echoes preprocessed lines.
@@ -97,19 +107,22 @@ What it does well:
 |---|---|---|
 | G1 interpreted + compiled | Tree-walking interpreter only; the "AST" is built from the same stamped objects the runtime uses | No typed IR, no backend — and codegen needs static type and layout information that does not exist yet |
 | G2 environment | Batch main(); statement-at-a-time REPL inside parse() | One global symbol table and global parser state — not reentrant, no modules, no dependency graph, no daemon to host background work |
-| G3 C-like systems language | C-ish syntax heritage, _address, external markers, #dipthong | No static types, no fixed-width ints (arithmetic truncates to 32-bit), no bitwise ops, no arrays/records, no layout control, no real FFI, no freestanding mode |
+| G3 C-like systems language | C-ish syntax heritage, _address, external markers, #dipthong; machine-width integers, the dalearch.h fixed-width profile with runtime width introspection, and bitwise/shift operators (Nov 2026) | Static types, typed fixed-width classes (int8/16/32/64 as stamped types), arrays/records, layout control, real FFI, freestanding mode |
 | G4 strictness dial | malloc-only; transient expr nodes freed, user objects never | No free primitive, no collector, no arena, no ownership analysis — and no module boundary to attach a strictness attribute to |
 | G5 AI structure selection | Classes, single inheritance, dynamic send — the name is the intent | No protocols/abstract types with hidden representation, no contracts or cost models, no collection library, no usage profiling, no selection machinery, no agent integration point |
 
 ### 3.3 Code-level limitations found in this review
 
-1. **Integer arithmetic truncates to 32 bits.** Every primitive in daleprm.c
-   casts through (int) — e.g. `(int)self[0] + (int)anInteger[0]` — even though
-   values live in pointer-sized slots. A system language needs full
-   machine-width integers and a fixed-width family.
-2. **No bitwise operators or shifts at all.** The 21-entry procedure[] table
-   covers arithmetic, comparison, print, assign, new, and dump. Firmware work
-   is impossible without & | ^ ~ << >>.
+1. **Integer arithmetic truncates to 32 bits** — RESOLVED (Nov 2026, commit
+   b415d9e, manual 2.A.15): every primitive cast through (int) and the literal
+   scanner accumulated in an int. Now DALE_LONGEST — the machine address-word
+   integer from dalearch.h — throughout, with runtime width introspection.
+   The typed fixed-width classes (int8/16/32/64 as stamped types) remain
+   Phase 1 item 3.
+2. **No bitwise operators or shifts at all** — RESOLVED (Nov 2026, commit
+   b415d9e, manual 2.A.16): & | ^ << >> and prefix ~ (bitnot) as primitives
+   22-27 on the full C precedence ladder, with cross-machine-defined shift
+   semantics (saturating counts, two's-complement wrap).
 3. **No arrays, no records/structs, no generics, no protocols** (confirmed
    against the manual and grammar). The only aggregate is the class instance —
    and instance variables themselves are still unimplemented (manual 2.A.3,
@@ -213,8 +226,9 @@ evaluator; known correctness issues must not be carried forward.
 3. An operator precedence hierarchy — DONE Nov 2026: the C-like hierarchy
    is implemented (manual 2.A.14, commit 3d63697) and SimpleTest test 15
    passes (15/15); PrecedenceTest.d and fulltest.d guard it.
-4. Full-width integer arithmetic: replace the (int) casts in daleprm.c with
-   machine-width values; regression test with values above 2^31.
+4. Full-width integer arithmetic — DONE Nov 2026 (commit b415d9e, manual
+   2.A.15): dalearch.h + DALE_LONGEST throughout, regression-tested through
+   9223372036854775807 (fulltest.d machineWidth).
 5. A `sys free: anObject` primitive plus an allocation census in dump()
    (objects live, per class, total bytes). FreeInstance already exists at
    the C level — expose it, and make the leak visible.
@@ -223,8 +237,8 @@ evaluator; known correctness issues must not be carried forward.
 
 **Exit criteria:** all test programs green under the harness (SimpleTest
 test 15 resolved or documented by item 3); no silent statement swallowing; an
-identifier named `returnsSelf` parses; arithmetic is 64-bit; the dump()
-census accounts for every live object.
+identifier named `returnsSelf` parses; arithmetic is 64-bit (DONE — 2.A.15);
+the dump() census accounts for every live object.
 
 ### Phase 1 — The system-language core  (estimate: L)
 
@@ -240,10 +254,12 @@ core everything else compiles.
    returns; a sema pass (new sema.c) checks annotated code at build time;
    unannotated code stays dynamic. Advisory first, enforced per module from
    Phase 2 on.
-3. The fixed-width integer family — int8/16/32/64 and unsigned, machine-word
-   default, C-like promotion rules.
-4. Bitwise and shift operators (& | ^ ~ << >>) as primitives — #diphthong
-   already supports the lexer side of new operators.
+3. The fixed-width integer family — int8/16/32/64 and unsigned as typed,
+   stamped classes with C-like promotion rules. The profile side is done
+   (dalearch.h + the sys width methods, 2.A.15); what remains is the typed
+   language surface on top of it.
+4. Bitwise and shift operators — DONE Nov 2026 (commit b415d9e, manual
+   2.A.16): & | ^ ~ << >> as primitives 22-27 on the full C ladder.
 5. char/byte type; fixed-size arrays (`var a integer[10].`); packed value
    records with explicit layout. This adds the layout facet to MkClass —
    value vs reference, size, alignment, member offsets — the same facet the
@@ -464,13 +480,12 @@ Open design questions:
 
 1. Instance variables (2.A.3) — Phase 1 item 1, unblocked by the stamp fix:
    self binding through dSELF in eval, then instance variable access.
-2. 64-bit arithmetic — Phase 0 item 4: the daleprm.c casts, plus a
-   above-2^31 regression test.
-3. `sys free:` and the allocation census in dump() — Phase 0 item 5;
+2. `sys free:` and the allocation census in dump() — Phase 0 item 5;
    FreeInstance is already there.
-4. Bitwise and shift primitives — Phase 1 item 4.
-5. Delimiter-aware reserved words — Phase 0 item 1.
-6. run_tests.sh — Phase 0 item 6.
+3. Delimiter-aware reserved words — Phase 0 item 1.
+4. run_tests.sh — Phase 0 item 6.
+5. Typed fixed-width classes (int8/16/32/64) — Phase 1 item 3, building on
+   the dalearch.h profile and the width introspection that just landed.
 
 Each is one session of work in this project's rhythm: implement,
 regression-test every program, update the manual and known-issues, commit,
