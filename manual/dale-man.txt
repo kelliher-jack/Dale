@@ -254,7 +254,10 @@
 
   System utilities.  Provides:
 
-     19     dump (class method - dumps the entire symbol table)
+     19     dump (class method - dumps the entire symbol table
+            immediately, at the call point)
+     21     dumpend (class method - defers the symbol table dump
+            to the end of execution; see 2.A.13)
 
   1.3.8  Internal Types
 
@@ -561,6 +564,30 @@
      identifiers with a reserved word (StampTest.d uses
      yieldsSelf).
 
+  2.A.13  End-of-Run Symbol Table Dump Now Opt-In (Nov 2026)
+
+     dump(table) after parse() in main() used to run unconditionally,
+     so every execution ended in a full symbol table dump.  It is
+     now a debugging command, requested either way:
+
+       sys dumpend;   in the .d source - a new Dale primitive (call
+                      21, class method on sys in basedefs.d) that
+                      sets the global DumpFlag; main() dumps after
+                      parse() completes and the error summary prints
+       -dumptable     on the ./dale command line - the same flag,
+                      no source change needed; recognized anywhere
+                      among the arguments
+
+     The flag is sticky: once set it stays set for any later files
+     named on the same command line.  sys dump (primitive 19) is
+     unchanged and dumps immediately at the call point.  The -L
+     option (preprocessed line echoing) had been documented but was
+     never actually parsed from the command line - nothing ever set
+     OptionL - and is now wired alongside -dumptable.  Verified by
+     tests/DumpTest.d (3/3, two dumps by design); the full suite
+     shows no regressions and no automatic dump anywhere.
+     (Commit 123a593.)
+
   2.B  Improvement Opportunities
   -------------------------------
 
@@ -638,7 +665,9 @@
   immediately.
 
   After processing all input, the interpreter calls ersum() to
-  report error counts and dump() to print the symbol table.
+  report error counts, and dump() to print the symbol table when
+  requested (sys dumpend in the source or -dumptable on the
+  command line; see 2.A.13).
 
 
   3.2  Preprocessor (preproc.c)
@@ -895,8 +924,9 @@
      16     slprint      print string (with newline)
      17     oprint       polymorphic print (dispatches on class)
      18     assign       assignment to a variable address
-     19     sysdump      dump the symbol table
+     19     sysdump      dump the symbol table (immediately)
      20     new          create a new instance of a class
+     21     dumpend      defer the symbol table dump to end of run
 
   Each primitive creates a new object via NewInstance() to hold
   the result, following the Smalltalk convention that primitives
@@ -1000,8 +1030,11 @@
     strings, labels, gotos, variables, parameters, and nested
     blocks/expressions.
 
-  The dump is called after parsing completes (in main()) and can
-  also be triggered at runtime via the "sys dump" primitive.
+  The dump runs after parsing completes (in main()) when requested
+  - via the sys dumpend primitive in the source or the -dumptable
+  command line option (2.A.13) - and can also be triggered at any
+  point during execution via the "sys dump" primitive, which dumps
+  immediately.
 
 
   3.11  Utility Modules
@@ -1070,11 +1103,12 @@
   1. Opens the file.
   2. Calls parse() to process all statements.
   3. Calls ersum() to report errors.
-  4. Calls dump() to print the symbol table.
+  4. Calls dump() to print the symbol table, if requested.
   5. Closes the file.
 
-  The -L option (OptionL) enables preprocessed line echoing for
-  debugging.
+  Command line options (recognized anywhere among the arguments):
+  -dumptable   dump the symbol table after each file (see 2.A.13)
+  -L           echo preprocessed lines for lexer debugging
 
 
   CHAPTER 4:  CODE OUTLINE
@@ -1124,6 +1158,7 @@
      lptr, mptr                        -- buffer pointers
      errcnt, eof, cmode                -- state flags
      OptionL                           -- command-line option flag
+     DumpFlag                          -- TRUE => dump after parse()
      inp, outp, inp2                   -- file handles
      currentclass, currentmsg, currentobject
      domain
@@ -1131,7 +1166,8 @@
      procedure[] = { iadd, isub, imult, idiv, imod, iequ,
                      inotequ, iless, ilessequ, igreater,
                      inotless, iincr, idecr, iprint, ilprint,
-                     bprint, slprint, oprint, assign, sysdump, new }
+                     bprint, slprint, oprint, assign, sysdump, new,
+                     dumpend }
      table[tblsize]
 
   Functions:
@@ -1139,7 +1175,7 @@
         - Initialize the symbol table and diphthongs.
         - Register all d* symbol pointers via add().
         - For each command-line argument: open file, call parse(),
-          call ersum(), call dump().
+          call ersum(), call dump() when DumpFlag is set.
         - If no arguments, read from stdin.
 
 
@@ -1390,6 +1426,7 @@
      assign(parameters)    -- *parameters[0][0] = parameters[1]
      sysdump(parameters)   -- call dump(table)
      new(parameters)       -- create instance of class parameters[0]
+     dumpend(parameters)   -- set DumpFlag (dump at end of run)
 
 
   4.11  objprim.c -- Object Allocation
