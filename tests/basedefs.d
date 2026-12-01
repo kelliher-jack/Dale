@@ -103,6 +103,55 @@ class string
 
 endclass.
 
+/* array - a fixed-size array of object slots, created at run time
+   (manual 2.A.18).  One live object no matter how many slots; every
+   slot starts nil; a slot owns its element. */
+class array
+  superclass: object
+
+  class methods:
+
+    new: $ anInteger
+      primitive call 37
+
+  instance methods:
+    external
+
+    at: $ anInteger
+      primitive call 38
+
+    at: $ anInteger put: $ aValue
+      primitive call 39
+
+    count
+      primitive call 43
+
+endclass.
+
+/* bytes - a fixed-size buffer of raw bytes, created at run time
+   (manual 2.A.18).  One live object, zeroed at birth. */
+class bytes
+  superclass: object
+
+  class methods:
+
+    new: $ anInteger
+      primitive call 40
+
+  instance methods:
+    external
+
+    byteAt: $ anInteger
+      primitive call 41
+
+    byteAt: $ anInteger put: $ aByte
+      primitive call 42
+
+    count
+      primitive call 43
+
+endclass.
+
 class object
 
   class methods:
@@ -114,6 +163,14 @@ class object
 
     print
       primitive call 17
+
+    /* full allocation size in bytes, header and payload (2.A.18) */
+    sizeof
+      primitive call 44
+
+    /* machine address of the payload, as an integer (2.A.18) */
+    address
+      primitive call 45
 
 endclass.
 
@@ -168,6 +225,22 @@ class sys
        integer this message returns (manual 2.A.17) */
     liveobjects
       primitive call 36
+
+    /* the raw byte at a machine address (2.A.18) */
+    peek: $ anAddress
+      primitive call 46
+
+    /* write aByte's low 8 bits at a machine address (2.A.18) */
+    poke: $ anAddress byte: $ aByte
+      primitive call 47
+
+    /* current memory mode: 1 safe, 0 dangerous (2.A.18) */
+    memsafe
+      primitive call 48
+
+    /* flip the memory mode: nonzero safe, zero dangerous (2.A.18) */
+    memsafe: $ anInteger
+      primitive call 49
 
   instance methods:
 endclass.

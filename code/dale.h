@@ -77,7 +77,7 @@ extern int  domain;
 extern char *dCLASS,*dMETHODS,*dSTRING,*dRETURN,*dLABEL,*dPARAMETER,
             *dFUNCTION,*dCODE,*dBLOCK,*dASIGN,*dSELF,*dGOTO,*dPRIM,
             *dDALE,*dVARIABLES,*dMSG,*dEXPR,*dINTEGER,*dBOOLEAN,*dVAR,
-            *dSYMBOL,*dINSTANCE,*dEXPRLIST,*dADDR;
+            *dSYMBOL,*dINSTANCE,*dEXPRLIST,*dADDR,*dARRAY,*dBYTES;
 
 extern OBJPTR iincr(),ilprint(),slprint();
 extern OBJPTR (*procedure[])();
@@ -186,7 +186,12 @@ extern OBJPTR ClassSymbol();
 /* ---- memory management (manual 2.A.17) ------------------------------
    Every Dale object carries a small header before its class pointer:
 
-       [ refcount | permanent flag | class pointer | data ... ]
+       [ refcount | permanent flag | size | registry links |
+         class pointer | data ... ]
+
+   The size field is the total allocation in bytes (2.A.18 sizeof);
+   the registry links thread every live allocation onto one list so
+   safe memory mode (2.A.18) can validate raw addresses.
 
    Objects created by the parser (AST nodes, literals, classes, symbol
    buckets, list nodes) are permanent: never freed.  Objects created
@@ -202,11 +207,21 @@ typedef DALE_LONGEST MEMCNT;
 typedef struct memhdr {
         MEMCNT mh_refs;    /* outstanding owners (permanent: unused) */
         int    mh_perm;    /* TRUE: parser object, immortal */
+        DALE_ULONGEST mh_size;  /* total allocation bytes (header,
+                                   class pointer and payload) - what
+                                   sizeof reports (manual 2.A.18) */
+        struct memhdr *mh_next; /* live-allocation registry links: */
+        struct memhdr *mh_prev; /* every Dale object is on this list
+                                   from birth to free (safe mode,
+                                   manual 2.A.18) */
 } MEMHDR;
 #define MEMHDRSZ  sizeof(MEMHDR)
 #define MEMHDRPTR(o) ((MEMHDR *)((char *)(o) - POINTERSIZE - MEMHDRSZ))
 
 extern DALE_LONGEST MemLive;   /* objects alive right now */
+extern int  MemSafe;           /* TRUE: safe memory mode - every raw
+                                  address access and every array/byte
+                                  index is bounds-checked (2.A.18) */
 extern OBJPTR NewObject();     /* counted run-time allocation (dalemem.c) */
 extern void memretain();       /* take one owner's reference */
 extern void memrelease();      /* drop one owner's reference */
@@ -215,6 +230,10 @@ extern void tmpadopt();        /* stack a value carrying one handoff ref */
 extern int  tmpmark();         /* current temporary-stack depth */
 extern void tmpdrop();         /* release everything above a mark */
 extern OBJPTR MkTmpNum();      /* machine-width integer, counted (make.c) */
+extern void memregenter();     /* add an allocation to the registry */
+extern void memregleave();     /* drop an allocation from the registry */
+extern void memcheck();        /* safe-mode raw address validation */
+extern void memindex();        /* safe-mode index bounds validation */
 
 /* end of global file */
 

@@ -67,6 +67,19 @@ memory strictness dial (strict vs malloc modes) can now be built on
 counted lifetimes; reference cycles remain the known gap (mark-sweep
 is the answer, MemLive is its hook).
 
+**v1.3 note (Dec 2026):** arrays, byte buffers, sizeof, and the memory
+strictness dial landed (manual 2.A.18) — array/bytes classes with
+index access over counted slots (elements die with their array),
+sizeof reading the allocation size now recorded in every MEMHDR, and
+the safe/dangerous memory mode (G4): -safe on the command line or
+sys memsafe:/memsafe at run time, with raw peek:/poke: validated
+against a live-allocation registry threaded through MEMHDR; dangerous
+mode stays unchecked, C-style. Message dispatch now disambiguates
+first-keyword overloads (at: vs at:put:) by peeking at the send's
+second keyword. Regression: fulltest 70/70, MemoryTest 9/9, new
+tests/ArrayTest.d 25/25 and tests/SafeModeTest.d 11/11, plus three
+SafeViolate*.d halt cases.
+
 Sizes (v1.1): eval.c 517, daleprm.c 491, dale3.c 418, preproc.c 334,
 ctype.c 266, dalearch.h 254, dump.c 246, make.c 233, dale.c 195, dale2.c 194,
 dale1.c 183, dale.h 180, dale4.c 146, lex.c 122, hash.c 109, xtdio.c 107,

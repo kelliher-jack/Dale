@@ -402,11 +402,39 @@ static OBJPTR evalexpr0(expr,penv,locals,parameters,newlocals)
                         }
                         continue;
                 }
-                if ((methodtemplate = findprimary(class,primarymsg[STRPTR],
-                                                  &methodblock,env)) == NULL) {
-                        printf("primary message %s not found for class %s\n",
+                /* multi-keyword disambiguation: peek one argument
+                   ahead for a following keyword (arguments are exactly
+                   one list element each), so a send whose first keyword
+                   is overloaded - at: vs at:put: - binds to the method
+                   whose template the send actually spells out */
+                {
+                        LIST l2;
+                        OBJPTR *sym2;
+                        OBJPTR kw2;
+
+                        kw2 = NULL;
+                        l2 = NEXT(expr);
+                        if(l2 != NULL) l2 = NEXT(l2);
+                        if(l2 != NULL) {
+                                sym2 = (OBJPTR *)GetValPtr(l2);
+                                if(sym2 != NULL
+                                   && ClassSymbol((OBJPTR)sym2) == dSYMBOL
+                                   && sym2[STRPTR] != NULL) {
+                                        char *nm;
+                                        int ln;
+                                        nm = (char *)sym2[STRPTR];
+                                        ln = strlen(nm);
+                                        if(ln > 0 && nm[ln-1] == ':')
+                                                kw2 = nm;
+                                }
+                        }
+                        if ((methodtemplate = findprimary(class,
+                                        primarymsg[STRPTR],kw2,
+                                        &methodblock,env)) == NULL) {
+                                printf("primary message %s not found for class %s\n",
                                         primarymsg[STRPTR], class ? (char*)class[5] : "(unknown)");
-                        return(NULL);
+                                return(NULL);
+                        }
                 }
                 if (methodtemplate[1])
                         if(methodtemplate[4]) {
@@ -702,34 +730,59 @@ OBJPTR evalblock(block,parameters,locals)
         return((OBJPTR)prev);
 }
 
-OBJPTR findprimary(aClass,PrimaryMsg,rtnblock,env)
+OBJPTR findprimary(aClass,PrimaryMsg,kw2,rtnblock,env)
         OBJPTR *aClass;
         OBJPTR PrimaryMsg;
+        OBJPTR kw2;   /* the send's second keyword string, or NULL -
+                         disambiguates methods that share a first
+                         keyword (at: vs at:put:); NULL keeps the old
+                         first-match behavior */
         OBJPTR *rtnblock;
         int env;
 {
         OBJPTR *ptr,*tmp;
         OBJPTR *super;
+        OBJPTR *fb,*fbblk;   /* first same-named entry, if none fits better */
         int i;
 
         /* look through external methods only for now */
 
         if (aClass == NULL) return(NULL); /* debug only besure its their */
 
+        fb = NULL;
+        fbblk = NULL;
         ptr = aClass[env];
         if(ptr != NULL) {
                 for(i = 1; i < (int)ptr[0]*2+1; i+=2) {
                         tmp=ptr[i];  /* tmp=ptr to template */
-                        if(strcmp(PrimaryMsg,tmp[0]) == 0) {
+                        if(strcmp(PrimaryMsg,tmp[0]) != 0) continue;
+                        /* the entry whose continuation the send spells
+                           out wins (template slot 4 is the second
+                           keyword; slot 1 is NULL on unary templates,
+                           so the tmp[4] reads below never pass the
+                           template's terminator) */
+                        if(kw2 != NULL && tmp[1] != NULL
+                           && tmp[4] != NULL
+                           && strcmp(kw2,tmp[4]) == 0) {
                                 *rtnblock = ptr[i+1];
-                                return(tmp);
+                                return((OBJPTR)tmp);
+                        }
+                        if(kw2 == NULL
+                           && (tmp[1] == NULL || tmp[4] == NULL)) {
+                                *rtnblock = ptr[i+1];
+                                return((OBJPTR)tmp);
+                        }
+                        if(fb == NULL) {
+                                fb = tmp;
+                                fbblk = (OBJPTR *)ptr[i+1];
                         }
                 }
         }
+        if(fb != NULL) { *rtnblock = (OBJPTR)fbblk; return((OBJPTR)fb); }
         /* not found in this class — follow superclass chain */
         super = aClass[0];
         if(super == NULL) return(NULL);
         if(super[OBJPR] == NULL) return(NULL);
-        return(findprimary(super[OBJPR],PrimaryMsg,rtnblock,env));
+        return(findprimary(super[OBJPR],PrimaryMsg,kw2,rtnblock,env));
 }
 

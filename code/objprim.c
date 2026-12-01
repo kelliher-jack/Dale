@@ -26,6 +26,8 @@ OBJPTR NewInstance(ClassPtr,size)
     hdr=(MEMHDR *)cptr;
     hdr->mh_refs=(MEMCNT)0;
     hdr->mh_perm=TRUE;
+    hdr->mh_size=(DALE_ULONGEST)(size+POINTERSIZE+MEMHDRSZ);
+    memregenter(hdr);
     iptr=(OBJPTR *)(cptr+MEMHDRSZ);
     iptr[0]=ClassPtr;
     MemLive++;
@@ -41,10 +43,12 @@ FreeInstance(objectptr)
 
         /* frees a list node (parser object) made by NewInstance;
            the memory header added by the 2.A.17 work sits before the
-           class pointer and must be skipped here too */
+           class pointer and must be skipped here too.  Out of the
+           live-allocation registry before the block goes (2.A.18). */
         ptr=objectptr;
         ptr=ptr-POINTERSIZE-MEMHDRSZ;
         MemLive--;
+        memregleave((MEMHDR *)ptr);
         free(ptr);
 }
 

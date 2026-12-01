@@ -522,3 +522,242 @@ OBJPTR liveobjs(parameters)
 {
         return(MkTmpNum(MemLive));
 }
+
+
+/* ---- arrays, byte buffers, sizeof and the memory mode, primitives
+   37-49 (manual 2.A.18) ----------------------------------------------
+   An array is ONE counted allocation: N object slots, all NULL (nil)
+   at birth.  A slot owns its element: at:put: retains the new value
+   and releases the old occupant, and the dying array releases every
+   slot (memrelease, dalemem.c).  A byte buffer is ONE counted
+   allocation of N zeroed bytes.  Neither has parser syntax - the
+   creation primitives make them.  The element/byte count is derived
+   from the header's allocation size, so bounds checks need no extra
+   slot.  sizeof and address work on ANY Dale object.  peek:/poke: are
+   the raw memory access the safe/dangerous mode governs. */
+
+/* payloadcount - slots (array) or bytes (byte buffer) in the object,
+   from its allocation size: payload follows header and class pointer */
+static DALE_LONGEST payloadcount(o)
+        OBJPTR *o;
+{
+        MEMHDR *h;
+        h = MEMHDRPTR(o);
+        if(ClassSymbol((OBJPTR)o) == dARRAY)
+                return((DALE_LONGEST)((h->mh_size - MEMHDRSZ
+                                       - POINTERSIZE) / POINTERSIZE));
+        return((DALE_LONGEST)(h->mh_size - MEMHDRSZ - POINTERSIZE));
+}
+
+OBJPTR anew(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *anInteger,*arr;
+        DALE_LONGEST n,i;
+
+        anInteger = parameters[1];
+        if(!intarg(anInteger,"array new:")) return(NULL);
+        n = (DALE_LONGEST)anInteger[0];
+        if(n < 0 || n > (DALE_LONGEST)(2147483647/POINTERSIZE)) {
+                printf("array new: size out of range\n");
+                return(NULL);
+        }
+        arr = (OBJPTR *)NewObject(dARRAY,(int)(n*POINTERSIZE));
+        for(i=0;i<n;i++)
+                arr[i] = NULL;   /* every slot starts nil */
+        return((OBJPTR)arr);
+}
+
+OBJPTR ael(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *self,*anInteger;
+        DALE_LONGEST i;
+
+        self = parameters[0];
+        anInteger = parameters[1];
+        if(ClassSymbol((OBJPTR)self) != dARRAY) {
+                printf("at: receiver must be an array\n");
+                return(NULL);
+        }
+        if(!intarg(anInteger,"at:")) return(NULL);
+        i = (DALE_LONGEST)anInteger[0];
+        memindex("at:",i,payloadcount(self));
+        /* an unwritten slot is NULL - the caller sees "evaluated to
+           NULL"; write a slot before reading it (manual 2.A.18) */
+        return(self[i]);
+}
+
+OBJPTR aelput(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *self,*anInteger,*aValue,*old;
+        DALE_LONGEST i;
+
+        self = parameters[0];
+        anInteger = parameters[1];
+        aValue = parameters[5];   /* second keyword argument (2.A.8) */
+        if(ClassSymbol((OBJPTR)self) != dARRAY) {
+                printf("at:put: receiver must be an array\n");
+                return(NULL);
+        }
+        if(!intarg(anInteger,"at:put:")) return(NULL);
+        i = (DALE_LONGEST)anInteger[0];
+        memindex("at:put:",i,payloadcount(self));
+        /* the slot owns its element (2.A.17): take the new reference
+           before giving up the old one - they may be the same object */
+        memretain(aValue);
+        old = (OBJPTR *)self[i];
+        if(old != NULL) memrelease(old);
+        self[i] = (OBJPTR)aValue;
+        return((OBJPTR)aValue);
+}
+
+OBJPTR bnew(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *anInteger;
+        OBJPTR buf;
+        DALE_LONGEST n;
+
+        anInteger = parameters[1];
+        if(!intarg(anInteger,"bytes new:")) return(NULL);
+        n = (DALE_LONGEST)anInteger[0];
+        if(n < 0 || n > (DALE_LONGEST)2000000000) {
+                printf("bytes new: size out of range\n");
+                return(NULL);
+        }
+        buf = NewObject(dBYTES,(int)n);
+        memset((char *)buf,0,(size_t)n);   /* zeroed at birth */
+        return(buf);
+}
+
+OBJPTR bbyte(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *self,*anInteger;
+        DALE_LONGEST i;
+
+        self = parameters[0];
+        anInteger = parameters[1];
+        if(ClassSymbol((OBJPTR)self) != dBYTES) {
+                printf("byteAt: receiver must be a byte buffer\n");
+                return(NULL);
+        }
+        if(!intarg(anInteger,"byteAt:")) return(NULL);
+        i = (DALE_LONGEST)anInteger[0];
+        memindex("byteAt:",i,payloadcount(self));
+        return(MkTmpNum((DALE_LONGEST)((unsigned char *)self)[i]));
+}
+
+OBJPTR bbyteput(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *self,*anInteger,*aByte;
+        DALE_LONGEST i;
+
+        self = parameters[0];
+        anInteger = parameters[1];
+        aByte = parameters[5];   /* second keyword argument (2.A.8) */
+        if(ClassSymbol((OBJPTR)self) != dBYTES) {
+                printf("byteAt:put: receiver must be a byte buffer\n");
+                return(NULL);
+        }
+        if(!intarg(anInteger,"byteAt:put:")) return(NULL);
+        if(!intarg(aByte,"byteAt:put:")) return(NULL);
+        i = (DALE_LONGEST)anInteger[0];
+        memindex("byteAt:put:",i,payloadcount(self));
+        ((unsigned char *)self)[i] =
+                (unsigned char)((DALE_LONGEST)aByte[0] & 0xFF);
+        return((OBJPTR)aByte);
+}
+
+OBJPTR acount(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *self;
+
+        self = parameters[0];
+        if(ClassSymbol((OBJPTR)self) != dARRAY
+           && ClassSymbol((OBJPTR)self) != dBYTES) {
+                printf("count receiver must be an array or byte buffer\n");
+                return(NULL);
+        }
+        return(MkTmpNum(payloadcount(self)));
+}
+
+/* sizeof - the FULL allocation in bytes: memory header, class pointer
+   and all payload, as recorded in the header at birth (2.A.18) */
+OBJPTR osizeof(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *self;
+
+        self = parameters[0];
+        return(MkTmpNum((DALE_LONGEST)MEMHDRPTR(self)->mh_size));
+}
+
+/* address - the machine address of the object's payload, as an
+   integer: the starting point for raw peek:/poke: arithmetic */
+OBJPTR oaddr(parameters)
+        OBJPTR *parameters[];
+{
+        return(MkTmpNum((DALE_LONGEST)(DALE_INTPTR)parameters[0]));
+}
+
+/* peek: - the raw byte at a machine address.  Safe mode validates the
+   address against the live-allocation registry; dangerous mode reads
+   unchecked, exactly like C (manual 2.A.18) */
+OBJPTR speek(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *anAddress;
+        DALE_LONGEST a;
+
+        anAddress = parameters[1];
+        if(!intarg(anAddress,"peek:")) return(NULL);
+        a = (DALE_LONGEST)anAddress[0];
+        memcheck(a,1,"peek");
+        return(MkTmpNum((DALE_LONGEST)
+                        *(unsigned char *)(DALE_INTPTR)a));
+}
+
+/* poke:byte: - write the low 8 bits of aByte at a machine address.
+   Same safe/dangerous split as peek: */
+OBJPTR spoke(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *anAddress,*aByte;
+        DALE_LONGEST a;
+
+        anAddress = parameters[1];
+        aByte = parameters[5];   /* second keyword argument (2.A.8) */
+        if(!intarg(anAddress,"poke:byte:")) return(NULL);
+        if(!intarg(aByte,"poke:byte:")) return(NULL);
+        a = (DALE_LONGEST)anAddress[0];
+        memcheck(a,1,"poke");
+        *(unsigned char *)(DALE_INTPTR)a =
+                (unsigned char)((DALE_LONGEST)aByte[0] & 0xFF);
+        return((OBJPTR)aByte);
+}
+
+/* memsafe - the current memory mode: 1 safe, 0 dangerous */
+OBJPTR smodeq(parameters)
+        OBJPTR *parameters[];
+{
+        return(MkTmpNum((DALE_LONGEST)MemSafe));
+}
+
+/* memsafe: - flip the memory mode at run time: nonzero safe, zero
+   dangerous.  The registry is maintained from the start, so flipping
+   to safe mid-program checks against every object alive then */
+OBJPTR smodes(parameters)
+        OBJPTR *parameters[];
+{
+        OBJPTR *anInteger;
+
+        anInteger = parameters[1];
+        if(!intarg(anInteger,"memsafe:")) return(NULL);
+        MemSafe = ((DALE_LONGEST)anInteger[0] != 0) ? TRUE : FALSE;
+        return((OBJPTR)parameters[0]);
+}

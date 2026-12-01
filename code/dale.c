@@ -10,6 +10,10 @@
   int  OptionL;  /* command line options */
   int  DumpFlag; /* TRUE => dump(table) after parse() - set by the
                     sys dumpend primitive or -dumptable option */
+  int  MemSafe;  /* TRUE => safe memory mode: raw address accesses and
+                    array/byte indices are bounds-checked (manual
+                    2.A.18) - set by the -safe option, flipped at run
+                    time by the sys memsafe: primitive */
   int  lptr,mptr;
   int  errcnt,
            eof,
@@ -31,7 +35,7 @@
   char *dCLASS,*dMETHODS,*dSTRING,*dFUNCTION,*dBLOCK,*dCODE,*dDALE;
   char *dVARIABLES,*dMSG,*dEXPR,*dRETURN,*dASIGN,*dINTEGER,*dSELF;
   char *dLABEL,*dGOTO,*dVAR,*dPARAMETER,*dPRIM,*dSYMBOL,*dINSTANCE;
-  char *dEXPRLIST,*dBOOLEAN,*dADDR;
+  char *dEXPRLIST,*dBOOLEAN,*dADDR,*dARRAY,*dBYTES;
 
   OBJPTR iadd(),isub(),imult(),idiv(),imod(),iequ(),inotequ(),iless();
   OBJPTR ilessequ(),igreater(),inotless(),iincr(),idecr(),iprint();
@@ -40,6 +44,8 @@
   OBJPTR charbits(),shortbits(),intbits(),longbits(),longestbits();
   OBJPTR addrbits(),floatbits(),doublebits();
   OBJPTR liveobjs();
+  OBJPTR anew(),ael(),aelput(),bnew(),bbyte(),bbyteput(),acount();
+  OBJPTR osizeof(),oaddr(),speek(),spoke(),smodeq(),smodes();
   OBJPTR (*procedure[])() = {
         iadd,isub,imult,idiv,imod,iequ,inotequ,iless,
         ilessequ,igreater,inotless,iincr,idecr,iprint,
@@ -50,7 +56,11 @@
         charbits,shortbits,intbits,longbits,longestbits,
         addrbits,floatbits,doublebits,
         /* live object count, 36 (manual 2.A.17) */
-        liveobjs
+        liveobjs,
+        /* arrays, byte buffers, sizeof and the memory mode,
+           37-49 (manual 2.A.18) */
+        anew,ael,aelput,bnew,bbyte,bbyteput,acount,
+        osizeof,oaddr,speek,spoke,smodeq,smodes
   };
 
   OBJPTR table[tblsize];
@@ -130,6 +140,12 @@ main(argc,argv)
   dINSTANCE=add(table,"_instance");
   dBOOLEAN=add(table,"boolean");
   dADDR=add(table,"_address");
+  /* the array and byte-buffer classes (manual 2.A.18): stamped on
+     objects created by the array new: / bytes new: primitives; the
+     class definitions arrive when the program's own "class array" /
+     "class bytes" declarations (basedefs.d) fill these same buckets */
+  dARRAY=add(table,"array");
+  dBYTES=add(table,"bytes");
 
   inp=inp2=NULL;
   currentobject=NULL;
@@ -137,6 +153,7 @@ main(argc,argv)
   lptr=mptr=errcnt=eof=cmode=0;
   OptionL=0;
   DumpFlag=0;
+  MemSafe=0;
       
   fputs("\f",stderr);
   fputs("                                   DALE\n",stdout);
@@ -149,6 +166,7 @@ main(argc,argv)
        skipped as file names */
     if(strcmp(s,"-dumptable")==0) { DumpFlag=TRUE; continue; }
     if(strcmp(s,"-L")==0)         { OptionL=TRUE;  continue; }
+    if(strcmp(s,"-safe")==0)      { MemSafe=TRUE;  continue; }
     /* normalize(s,"D"); */
     strcpy(t,s);
     /* record the source file's directory for #include resolution */

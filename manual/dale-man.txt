@@ -274,6 +274,10 @@
 
      17     print (polymorphic print via oprint)
      20     new  (class method - creates a new instance)
+     44     sizeof (full allocation size in bytes - memory header,
+            class pointer and payload; 2.A.18)
+     45     address (machine address of the payload, as an integer;
+            2.A.18)
 
   1.3.5  _block
 
@@ -306,6 +310,15 @@
      36     liveobjs    live object count (2.A.17)
      36     liveobjs (class method - Dale objects alive now,
             including the integer it returns; 2.A.17)
+     46     peek: $ anAddress (class method - the raw byte at a
+            machine address; bounds-checked in safe mode, 2.A.18)
+     47     poke: $ anAddress byte: $ aByte (class method - write
+            aByte's low 8 bits at a machine address; checked
+            likewise)
+     48     memsafe (class method - the current memory mode:
+            1 safe, 0 dangerous; 2.A.18)
+     49     memsafe: $ anInteger (class method - flip the memory
+            mode: nonzero safe, zero dangerous; 2.A.18)
 
   The width methods (28-35) read the machine architecture profile
   (2.A.15) and make Dale programs width-aware across the
@@ -314,7 +327,34 @@
   an address here?" - comparable with C on the older 8-bit
   machines, the 32-bit families, and current 64-bit machines.
 
-  1.3.8  Internal Types
+  1.3.8  array
+
+  A fixed-size array of object slots, created at run time (2.A.18).
+  One allocation - one live object - no matter how many slots;
+  every slot starts nil; a slot owns its element: storing retains
+  the new value and releases the old occupant, and the dying array
+  releases every slot.  Primitives:
+
+     37     new: $ anInteger (class method - a new array of
+            anInteger nil slots)
+     38     at: $ anInteger (the element at anInteger)
+     39     at: $ anInteger put: $ aValue (store aValue at
+            anInteger; answers aValue)
+     43     count (number of slots)
+
+  1.3.9  bytes
+
+  A fixed-size buffer of raw bytes, created at run time (2.A.18).
+  One allocation, zeroed at birth.  Primitives:
+
+     40     new: $ anInteger (class method - a new buffer of
+            anInteger zeroed bytes)
+     41     byteAt: $ anInteger (the byte at anInteger, 0-255)
+     42     byteAt: $ anInteger put: $ aByte (store aByte's low 8
+            bits at anInteger; answers aByte)
+     43     count (number of bytes)
+
+  1.3.10  Internal Types
 
   The interpreter uses several internal "classes" that are not
   directly accessible to Dale programmers but appear in the object
@@ -390,7 +430,12 @@
   1. Evaluates the subject (the receiver) to get an object.
   2. Gets the class of the receiver via GetClass().
   3. Calls findprimary() to search the class's method table for
-     the appropriate domain (EXTERNAL, INTERNAL, or XCLASS).
+     the appropriate domain (EXTERNAL, INTERNAL, or XCLASS).  When
+     the first keyword is overloaded - at: versus at:put: - the
+     evaluator peeks one argument ahead for the send's second
+     keyword and findprimary() prefers the template whose
+     continuation matches it (2.A.18); an unoverloaded send
+     dispatches exactly as before.
   4. If not found, findprimary() follows the superclass chain
      recursively.
   5. If found, the method's code block is evaluated with a fresh
@@ -888,6 +933,131 @@
   evaluation) was found by the counter and fixed in lists.c.
 
 
+  2.A.18  Arrays, Byte Buffers, sizeof, and the Memory Mode Dial
+  (IMPLEMENTED Dec 2026)
+
+  Four related features give Dale its systems-programming footing:
+  two run-time container types, a way to measure any object, and a
+  dial that trades speed for memory-access checking - the
+  programmer chooses strictness versus cost (ROADMAP goal G4).
+
+  ARRAYS.  array new: N (primitive 37, a class method) creates a
+  fixed-size array of N object slots, every slot nil.  Elements
+  are read and written by index:
+
+      arr <- array new: 3.
+      arr at: 0 put: 42.
+      (arr at: 0) lprint.          "42"
+      arr count lprint.            "3"
+
+  An array is ONE allocation and one live object regardless of N.
+  A slot owns its element in the reference-counting discipline of
+  2.A.17: at:put: retains the new value and releases the old
+  occupant, and when the array's last owner lets go the array
+  releases every slot, so elements die with it (nested arrays
+  cascade).  Reading an unwritten (nil) slot answers NULL, which
+  the evaluator reports as "expression evaluated to NULL" - write
+  a slot before reading it.  Arrays are created only by the
+  primitive; there is no parser syntax for them.
+
+  BYTE BUFFERS.  bytes new: N (primitive 40, a class method)
+  creates a fixed-size buffer of N raw bytes, zeroed at birth:
+
+      buf <- bytes new: 8.
+      buf byteAt: 0 put: 65.
+      (buf byteAt: 0) lprint.      "65"
+      buf count lprint.            "8"
+
+  Byte writes keep the low 8 bits of the value.  One allocation,
+  one live object, payload exactly N bytes.
+
+  SIZEOF.  sizeof (primitive 44, on object, so every class
+  inherits it) answers the FULL size of any Dale object in bytes:
+  the memory header, the class pointer, and all payload - instance
+  variable slots, array element slots, or byte data.  Every
+  allocation records its total size in its header at birth
+  (mh_size in MEMHDR, dale.h), so sizeof is a single read.  On a
+  64-bit LP64 host the header is 40 bytes (reference count,
+  permanent flag, allocation size, two registry links) and a
+  pointer is 8, giving:
+
+      small integer or boolean        56    (40 + 8 + 8)
+      instance with no ivars          48    (40 + 8)
+      instance with n ivars           48 + 8n
+      array of n slots                48 + 8n
+      byte buffer of n bytes          48 + n
+      string of L characters          49 + L
+
+  On a 32-bit host the header and pointer are smaller and the
+  numbers differ - the same convention as the machineWidth pins
+  (2.A.15).  address (primitive 45) answers the machine address
+  of the object's payload as an integer - the starting point for
+  raw address arithmetic.
+
+  THE MEMORY MODE DIAL.  Dale has raw memory access in the C
+  style: sys peek: addr reads the byte at a machine address and
+  sys poke: addr byte: b writes one (primitives 46-47, class
+  methods on sys).  Two modes govern every program-level raw
+  read/write and every array/byte index:
+
+    dangerous (the DEFAULT):  unchecked, exactly like C - today's
+      behavior.  Per-access overhead is one flag test; there is
+      no validation work at all.
+    safe:  every raw access must land wholly inside the bounds of
+      some live Dale object's allocation - never past the end,
+      never in front of the start.  A violation prints a
+      diagnostic naming the operation, the offending address, and
+      the bounds (and class) of the nearest live object, then
+      halts the interpreter with exit status 1.  Array element
+      and byte index accesses get direct bounds checks (0 <=
+      index < count) with the same halt.
+
+  The initial mode comes from a new command-line option,
+  recognized anywhere among the arguments without breaking the
+  bare usage:
+
+      ./dale -safe program.d
+
+  and the mode can be queried and flipped at run time (primitives
+  48-49, class methods on sys):
+
+      (sys memsafe) lprint.        "0 dangerous, 1 safe"
+      sys memsafe: 1.              "switch to safe"
+
+  The mechanism: every Dale object - parser-permanent or counted
+  run-time - is threaded onto a live-allocation registry at birth
+  and removed before its block is freed (two links in MEMHDR;
+  O(1) enter and leave, no stale entries).  Safe mode resolves a
+  raw address against the registry; the walk costs time per
+  access, which is the price the dial pays for checking.
+  Dangerous mode never walks it.  The registry is maintained in
+  both modes, so flipping to safe mid-program checks against
+  every object alive then.
+
+  Honest semantics: safe mode proves the target lies inside SOME
+  live Dale object; it cannot know which object was meant, so an
+  address that lands in a different live object than intended
+  passes.  The mode governs language-level accesses (peek:/poke:,
+  at:, at:put:, byteAt:, byteAt:put:) - it does not watch the
+  interpreter's own internals.
+
+  DISPATCH NOTE.  at:/at:put: (and byteAt:/byteAt:put:) overload
+  one first keyword, which findprimary() never had to
+  disambiguate before: lookup compared only the first keyword, so
+  the one-argument entry always won.  The evaluator now peeks one
+  argument ahead for the send's second keyword and prefers the
+  template whose continuation matches; with no overload in sight
+  the dispatch is byte-for-byte the old behavior.  Overloads that
+  differ only in their THIRD or later keyword still collide - the
+  peek looks one keyword deep.
+
+  Verified by tests/ArrayTest.d (25/25) and tests/SafeModeTest.d
+  (11/11); the SafeViolate*.d files show the three halts (past
+  the end, in front of the start, index out of bounds via the
+  -safe option), each printing its diagnostic and exiting 1.  The
+  full suite shows no regressions.
+
+
   2.B  Improvement Opportunities
   -------------------------------
 
@@ -1254,6 +1424,20 @@
      33     addrbits     sys: bits in a machine address (2.A.15)
      34     floatbits    sys: bits in a single real (2.A.15)
      35     doublebits   sys: bits in a double real (2.A.15)
+     36     liveobjs     sys: Dale objects alive now (2.A.17)
+     37     anew         array new: N - new array of N nil slots (2.A.18)
+     38     ael          array at: - element read (2.A.18)
+     39     aelput       array at:put: - element write (2.A.18)
+     40     bnew         bytes new: N - new buffer of N zeroed bytes (2.A.18)
+     41     bbyte        bytes byteAt: - byte read (2.A.18)
+     42     bbyteput     bytes byteAt:put: - byte write (2.A.18)
+     43     acount       array/bytes count - slots or bytes (2.A.18)
+     44     osizeof      object sizeof - full allocation bytes (2.A.18)
+     45     oaddr        object address - payload address as integer (2.A.18)
+     46     speek        sys peek: - raw byte at an address (2.A.18)
+     47     spoke        sys poke:byte: - raw byte write (2.A.18)
+     48     smodeq       sys memsafe - current memory mode (2.A.18)
+     49     smodes       sys memsafe: - flip the memory mode (2.A.18)
 
   Each primitive creates a new object via NewInstance() to hold
   the result, following the Smalltalk convention that primitives
