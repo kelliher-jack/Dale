@@ -97,7 +97,13 @@ int keyword(id)
 
   i=0;
   blanks();
-  if((ch==';')|(ch=='(')|(ch==')')|(ch==quote)|numeric(ch)|!ch) {
+  /* '{' and '}' join ( ) ; in the guard list: a brace block in
+     argument position after a keyword must bounce out of here into
+     parameter()/primary() so block() can parse it.  ($ blocks were
+     always safe by accident - the '(' guard caught them; braces
+     need their own guard (manual 2.A.19). */
+  if((ch==';')|(ch=='(')|(ch==')')|(ch==quote)|numeric(ch)|!ch
+     |(ch=='{')|(ch=='}')) {
     return(FALSE);
   }
   p=line+lptr;

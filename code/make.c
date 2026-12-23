@@ -199,14 +199,21 @@ OBJPTR blockvar(id,searchptr)
     if(ptr) break;
     sp=(OBJPTR*)sp[0];
   }
-  for(i=0;currentmsg[i];i++)
-    if(currentmsg[i]==str)
-      if((i-1)%4)
-        continue;
-      else {
-        ptr2=MkVar(str,i,dPARAMETER);
-        break;
-      }
+  /* currentmsg is NULL until the first method is parsed: a program
+     whose top-level statements come before any method definition
+     (bare arithmetic, a top-level block literal, a brace block)
+     used to dereference NULL here and crash.  With no current
+     method the identifier cannot be one of its parameters, so the
+     pattern scan is simply skipped (manual 2.A.19). */
+  if(currentmsg)
+    for(i=0;currentmsg[i];i++)
+      if(currentmsg[i]==str)
+        if((i-1)%4)
+          continue;
+        else {
+          ptr2=MkVar(str,i,dPARAMETER);
+          break;
+        }
   if((ptr != 0) && (ptr2 != 0))
     error("name conflict");
   else if(ptr2) ptr=ptr2;

@@ -154,14 +154,16 @@ block(ptr,searchptr,offset)
 
     printf("block(0x%lx, 0x%lx, 0x%lx)\n",ptr,searchptr,offset); fflush(stdout);          
     size=0;
-    if(!match("($")) return(FALSE);
+    /* a block opens with ($ or { and closes with $) or } - the two
+       forms are aliases, so they nest and mix freely (manual 2.A.19) */
+    if(!match("($") && !match("{")) return(FALSE);
     vardeclaration(list,&size,offset);
     vptr=MkInstance(list,size,searchptr);
     printf("MkInstance returned 0x%lx searchptr\n",vptr); fflush(stdout);    
     size=0;
     statements(list,&size,vptr,offset);
-    if(!match("$)"))
-      error("$) expected");
+    if(!match("$)") && !match("}"))
+      error("$) or } expected");
     *ptr=MkBlock(vptr,list,size);
     return(TRUE);
   }

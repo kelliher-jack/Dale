@@ -80,6 +80,20 @@ second keyword. Regression: fulltest 70/70, MemoryTest 9/9, new
 tests/ArrayTest.d 25/25 and tests/SafeModeTest.d 11/11, plus three
 SafeViolate*.d halt cases.
 
+**v1.3.1 note (Dec 2026):** brace block delimiters landed (manual
+2.A.19) - { and } are token-level aliases for ($ and $): either
+opener pairs with either closer, they nest and mix freely, and the
+preprocessor blank-pads braces exactly as it pads ( ) ; so brace
+code can be written tight.  Two pre-existing crashes found and
+fixed on the way: blockvar() dereferenced a NULL currentmsg for
+any top-level expression parsed before the first method
+definition, and keyword() swallowed a brace block in argument
+position as a one-character keyword (the ($ form was always safe
+by accident - keyword()'s '(' guard bounced it into
+parameter()/primary()).  Regression: fulltest 70/70, MemoryTest
+9/9, ArrayTest 25/25, SafeModeTest 11/11, new tests/BraceTest.d
+15/15, plus the nine individual suites.
+
 Sizes (v1.1): eval.c 517, daleprm.c 491, dale3.c 418, preproc.c 334,
 ctype.c 266, dalearch.h 254, dump.c 246, make.c 233, dale.c 195, dale2.c 194,
 dale1.c 183, dale.h 180, dale4.c 146, lex.c 122, hash.c 109, xtdio.c 107,

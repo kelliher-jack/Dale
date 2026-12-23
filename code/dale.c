@@ -87,9 +87,10 @@ main(argc,argv)
   /* dip1 holds the single-character delimiters preprocess()
      blank-pads so they lex as their own tokens even written tight.
      '&' has been there since 1984; '|' '^' '~' joined it with the
-     bitwise operators (manual 2.A.16).  Two-character operators
-     (== != <= >= ++ -- << >>) are not padded: they must stay
-     space-delimited tokens, as they always have. */
+     bitwise operators (manual 2.A.16); '{' '}' joined as block
+     delimiters aliasing ($ and $) (manual 2.A.19).  Two-character
+     operators (== != <= >= ++ -- << >>) are not padded: they must
+     stay space-delimited tokens, as they always have. */
   dip1[0]='(';
   dip1[1]=')';
   dip1[2]=';';
@@ -98,7 +99,9 @@ main(argc,argv)
   dip1[5]='|';
   dip1[6]='^';
   dip1[7]='~';
-  dip1ptr=8;
+  dip1[8]='{';
+  dip1[9]='}';
+  dip1ptr=10;
   dip2[0]='(';
   dip2[1]='$';
   dip2[2]='$';

@@ -330,8 +330,9 @@ static OBJPTR evalexpr0(expr,penv,locals,parameters,newlocals)
                         if (parameters[0] == NULL
                             || ClassSymbol(parameters[0]) != dBLOCK) {
                                 printf("%s receiver must be a condition"
-                                       " block, e.g. ($ i < 10; $) %s"
-                                       " ($ ... $)\n",
+                                       " block, e.g. ($ i < 10; $) or"
+                                       " { i < 10; } %s"
+                                       " ($ ... $) or { ... }\n",
                                         isTrueLoop ? "whileTrue:"
                                                    : "whileFalse:",
                                         isTrueLoop ? "whileTrue:"

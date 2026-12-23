@@ -121,7 +121,8 @@
 
   1.2.4  Blocks
 
-  Blocks are Dale's closure mechanism, delimited by "($ ... $)":
+  Blocks are Dale's closure mechanism, delimited by "($ ... $)" or,
+  equivalently, by braces (manual 2.A.19):
 
      ($
        var a integer; b integer.
@@ -129,6 +130,17 @@
        b <- 20;
        a + b;
      $)
+
+  The same block may be written with braces, and the two forms mix
+  and nest freely - either closer ends a block begun with either
+  opener:
+
+     {
+       var a integer; b integer.
+       a <- 10;
+       b <- 20;
+       a + b;
+     }
 
   A block may declare local variables with "var", followed by a
   list of name/type pairs terminated by a period.  The block body
@@ -1056,6 +1068,59 @@
   the end, in front of the start, index out of bounds via the
   -safe option), each printing its diagnostic and exiting 1.  The
   full suite shows no regressions.
+
+
+  2.A.19  Brace Block Delimiters: { } as Aliases for ($ $)
+  (IMPLEMENTED Dec 2026)
+
+  A block may open with ($ or { and close with $) or }.  The two
+  forms are token-level aliases: either closer ends a block begun
+  with either opener, and the forms nest and mix freely:
+
+      r <- { 40 + 2; };              "same as r <- ($ 40 + 2; $);"
+      r <- { ($ 5; $); 6; };         "a dollar block inside braces"
+      { i < 3; } whileTrue: { i <- i + 1; };
+
+  Braces work everywhere the dollar form works: expression
+  blocks, method bodies, whileTrue:/ifTrue: receivers and
+  arguments, and block arguments to any keyword message.  The
+  preprocessor blank-pads { and } exactly as it pads ( ) ; (they
+  joined the dip1 delimiter table in dale.c), so brace code may
+  also be written tight:
+
+      r<-{7;};
+      arr at:{0;}put: 9;
+
+  TWO PRE-EXISTING CRASHES found on the way, both fixed:
+
+  1. blockvar() (make.c) scanned the global currentmsg pattern
+     array unconditionally - but currentmsg is NULL until the
+     first method of the program is parsed, so ANY top-level
+     expression that parses before any method (bare arithmetic,
+     a top-level block literal, a statement placed before the
+     basedefs.d include) dereferenced NULL and segfaulted.  The
+     scan is now skipped when there is no current method: the
+     identifier cannot be its parameter.
+
+  2. keyword() (lex.c) read a brace block in argument position
+     as a one-character keyword - "foo: { ... }" lost the block
+     and later failed with "unbound symbol {".  The ($ form
+     never had this problem, by accident: keyword()'s '(' guard
+     bounced it into parameter()/primary() where block() parses
+     it.  { and } now join ( ) ; in that guard list.
+
+  Note (pre-existing, unfixed): dalestatement()'s "not a dale
+  statement" path leaves currentobject holding the PREVIOUS
+  statement's object, so a junk line delivered after a good
+  statement re-evaluates the previous statement once per junk
+  line.  Harmless for well-formed programs; visible when a file
+  has stray lines.
+
+  Verified by tests/BraceTest.d (15/15), which also places a
+  statement before the basedefs.d include to cover the
+  currentmsg-NULL path.  Full regression: fulltest 70/70,
+  MemoryTest 9/9, ArrayTest 25/25, SafeModeTest 11/11, and the
+  nine individual suites unchanged.
 
 
   2.B  Improvement Opportunities
