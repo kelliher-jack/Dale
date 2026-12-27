@@ -1,0 +1,837 @@
+                                   DALE
+                    Copyright (C) 1984 Jack S. Kelliher
+                           All Rights Reserved
+
+
+  ../tests/DumpTest.d -> 
+
+identifier integer char 0  lptr 13
+MkInstance(0xADDR,3,0xADDR)
+msgs size 4 index 0
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 2
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 4
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 6
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 8
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 10
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 12
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 14
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 16
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 18
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 20
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 22
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 24
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 26
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 28
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 30
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 32
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 34
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 36
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 38
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 40
+block(0xADDR, 0xADDR, 0xADDR)
+CLASS
+dCLASS: integer.
+identifier boolean char 0  lptr 13
+MkInstance(0xADDR,3,0xADDR)
+msgs size 1 index 0
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 2
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 4
+block(0xADDR, 0xADDR, 0xADDR)
+CLASS
+dCLASS: boolean.
+identifier string char 0  lptr 12
+msgs size 1 index 0
+block(0xADDR, 0xADDR, 0xADDR)
+CLASS
+dCLASS: string.
+identifier array char 0  lptr 11
+msgs size 4 index 0
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 0
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 8 index 2
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 4
+block(0xADDR, 0xADDR, 0xADDR)
+CLASS
+dCLASS: array.
+identifier bytes char 0  lptr 11
+msgs size 4 index 0
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 0
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 8 index 2
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 4
+block(0xADDR, 0xADDR, 0xADDR)
+CLASS
+dCLASS: bytes.
+identifier object char 0  lptr 12
+msgs size 1 index 0
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 0
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 2
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 4
+block(0xADDR, 0xADDR, 0xADDR)
+CLASS
+dCLASS: object.
+identifier _block char 0  lptr 12
+CLASS
+dCLASS: _block.
+identifier _address char 0  lptr 14
+msgs size 4 index 0
+block(0xADDR, 0xADDR, 0xADDR)
+CLASS
+dCLASS: _address.
+identifier sys char 0  lptr 9
+msgs size 1 index 0
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 2
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 4
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 6
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 8
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 10
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 12
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 14
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 16
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 18
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 20
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 22
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 8 index 24
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 1 index 26
+block(0xADDR, 0xADDR, 0xADDR)
+msgs size 4 index 28
+block(0xADDR, 0xADDR, 0xADDR)
+CLASS
+dCLASS: sys.
+identifier DumpTest char 0  lptr 14
+msgs size 1 index 0
+block(0xADDR, 0xADDR, 0xADDR)
+MkInstance(0xADDR,3,0xADDR)
+MkInstance returned 0xADDR searchptr
+expression(0xADDR,0xADDR,0)
+expression(0xADDR,0xADDR,0)
+expression(0xADDR,0xADDR,1)
+expression(0xADDR,0xADDR,1)
+expression(0xADDR,0xADDR,2)
+block(0xADDR, 0xADDR, 0xADDR)
+block(0xADDR, 0xADDR, 0xADDR)
+expression(0xADDR,0xADDR,3)
+block(0xADDR, 0xADDR, 0xADDR)
+expression(0xADDR,0xADDR,4)
+block(0xADDR, 0xADDR, 0xADDR)
+block(0xADDR, 0xADDR, 0xADDR)
+expression(0xADDR,0xADDR,5)
+block(0xADDR, 0xADDR, 0xADDR)
+block(0xADDR, 0xADDR, 0xADDR)
+expression(0xADDR,0xADDR,6)
+block(0xADDR, 0xADDR, 0xADDR)
+expression(0xADDR,0xADDR,7)
+block(0xADDR, 0xADDR, 0xADDR)
+block(0xADDR, 0xADDR, 0xADDR)
+expression(0xADDR,0xADDR,8)
+block(0xADDR, 0xADDR, 0xADDR)
+block(0xADDR, 0xADDR, 0xADDR)
+expression(0xADDR,0xADDR,9)
+block(0xADDR, 0xADDR, 0xADDR)
+expression(0xADDR,0xADDR,10)
+block(0xADDR, 0xADDR, 0xADDR)
+block(0xADDR, 0xADDR, 0xADDR)
+expression(0xADDR,0xADDR,11)
+block(0xADDR, 0xADDR, 0xADDR)
+CLASS
+dCLASS: DumpTest.
+call exprression
+expression(0xADDR,0xADDR,0)
+block(0xADDR, 0xADDR, 0xADDR)
+expression(0xADDR,0xADDR,0)
+block(0xADDR, 0xADDR, 0xADDR)
+block(0xADDR, 0xADDR, 0xADDR)
+Test 1 - arithmetic before any dump (6 * 7) = 42
+Test 2 - sys dump prints the table at the call point: immediate dump follows
+
+===== SYMBOL TABLE DUMP  (size 128) =====
+--- bucket[2] ---
+  string  (_class)
+    superclass: object
+    METHODS [domain 3]  count=1
+      msg: lprint 
+      PRIMITIVE call[16]
+  _goto
+  anAddress
+--- bucket[7] ---
+  _msg
+--- bucket[8] ---
+  _boolean
+--- bucket[9] ---
+  _exprlist
+  sys  (_class)
+    superclass: object
+    METHODS [domain 2]  count=15
+      msg: dump 
+      PRIMITIVE call[19]
+      msg: dumpend 
+      PRIMITIVE call[21]
+      msg: charbits 
+      PRIMITIVE call[28]
+      msg: shortbits 
+      PRIMITIVE call[29]
+      msg: intbits 
+      PRIMITIVE call[30]
+      msg: longbits 
+      PRIMITIVE call[31]
+      msg: longestbits 
+      PRIMITIVE call[32]
+      msg: addrbits 
+      PRIMITIVE call[33]
+      msg: floatbits 
+      PRIMITIVE call[34]
+      msg: doublebits 
+      PRIMITIVE call[35]
+      msg: liveobjects 
+      PRIMITIVE call[36]
+      msg: peek: anAddress #1 object 
+      PRIMITIVE call[46]
+      msg: poke: anAddress #1 object byte: aByte #1 object 
+      PRIMITIVE call[47]
+      msg: memsafe 
+      PRIMITIVE call[48]
+      msg: memsafe: anInteger #1 object 
+      PRIMITIVE call[49]
+    METHODS [domain 3]  count=0
+--- bucket[10] ---
+  _code
+--- bucket[14] ---
+  _block  (_class)
+    superclass: object
+    METHODS [domain 3]  count=0
+--- bucket[16] ---
+  aBoolean
+--- bucket[19] ---
+  object  (_class)
+    METHODS [domain 2]  count=1
+      msg: new 
+      PRIMITIVE call[20]
+    METHODS [domain 3]  count=3
+      msg: print 
+      PRIMITIVE call[17]
+      msg: sizeof 
+      PRIMITIVE call[44]
+      msg: address 
+      PRIMITIVE call[45]
+  >=
+--- bucket[23] ---
+  poke:
+--- bucket[25] ---
+  %
+--- bucket[28] ---
+  _class
+  <=
+--- bucket[29] ---
+  put:
+--- bucket[33] ---
+  new:
+--- bucket[34] ---
+  array  (_class)
+    superclass: object
+    METHODS [domain 2]  count=1
+      msg: new: anInteger #1 object 
+      PRIMITIVE call[37]
+    METHODS [domain 3]  count=3
+      msg: at: anInteger #1 object 
+      PRIMITIVE call[38]
+      msg: at: anInteger #1 object put: aValue #1 object 
+      PRIMITIVE call[39]
+      msg: count 
+      PRIMITIVE call[43]
+  liveobjects
+--- bucket[40] ---
+  _function
+  new
+--- bucket[41] ---
+  longbits
+--- bucket[42] ---
+  _return
+--- bucket[45] ---
+  _methods
+--- bucket[46] ---
+  _asign
+--- bucket[51] ---
+  intbits
+--- bucket[53] ---
+  _instance
+--- bucket[54] ---
+  run
+--- bucket[55] ---
+  integer  (_class)
+    superclass: object
+    instance vars (count=1):
+        aNumber _integer @offset 0
+    METHODS [domain 3]  count=21
+      msg: + anInteger #1 object 
+      PRIMITIVE call[0]
+      msg: - anInteger #1 object 
+      PRIMITIVE call[1]
+      msg: * anInteger #1 object 
+      PRIMITIVE call[2]
+      msg: / anInteger #1 object 
+      PRIMITIVE call[3]
+      msg: % anInteger #1 object 
+      PRIMITIVE call[4]
+      msg: == anInteger #1 object 
+      PRIMITIVE call[5]
+      msg: != anInteger #1 object 
+      PRIMITIVE call[6]
+      msg: < anInteger #1 object 
+      PRIMITIVE call[7]
+      msg: <= anInteger #1 object 
+      PRIMITIVE call[8]
+      msg: > anInteger #1 object 
+      PRIMITIVE call[9]
+      msg: >= anInteger #1 object 
+      PRIMITIVE call[10]
+      msg: & anInteger #1 object 
+      PRIMITIVE call[22]
+      msg: | anInteger #1 object 
+      PRIMITIVE call[23]
+      msg: ^ anInteger #1 object 
+      PRIMITIVE call[24]
+      msg: << anInteger #1 object 
+      PRIMITIVE call[25]
+      msg: >> anInteger #1 object 
+      PRIMITIVE call[26]
+      msg: bitnot 
+      PRIMITIVE call[27]
+      msg: ++ 
+      PRIMITIVE call[11]
+      msg: -- 
+      PRIMITIVE call[12]
+      msg: print 
+      PRIMITIVE call[13]
+      msg: lprint 
+      PRIMITIVE call[14]
+--- bucket[62] ---
+  dump
+--- bucket[64] ---
+  byte:
+--- bucket[66] ---
+  *
+--- bucket[68] ---
+  aValue
+  peek:
+--- bucket[71] ---
+  longestbits
+--- bucket[72] ---
+  _integer
+  addrbits
+--- bucket[75] ---
+  _parameter
+  byteAt:
+--- bucket[78] ---
+  |
+  >>
+--- bucket[80] ---
+  doublebits
+--- bucket[84] ---
+  &
+--- bucket[86] ---
+  !=
+  ^
+--- bucket[87] ---
+  _symbol
+  ==
+--- bucket[90] ---
+  aNumber
+  floatbits
+--- bucket[91] ---
+  address
+--- bucket[93] ---
+  anInteger
+--- bucket[94] ---
+  _primitive
+--- bucket[96] ---
+  _dale
+  <<
+  aByte
+--- bucket[97] ---
+  bitnot
+  sizeof
+--- bucket[98] ---
+  print
+--- bucket[100] ---
+  shortbits
+  i
+--- bucket[102] ---
+  _expr
+--- bucket[103] ---
+  >
+--- bucket[104] ---
+  --
+--- bucket[107] ---
+  /
+--- bucket[108] ---
+  _address  (_class)
+    METHODS [domain 3]  count=1
+      msg: _asign aValue #1 object 
+      PRIMITIVE call[18]
+--- bucket[111] ---
+  _variables
+--- bucket[112] ---
+  <
+  DumpTest  (_class)
+    superclass: object
+    METHODS [domain 3]  count=1
+      msg: run 
+      BLOCK  (exprs=12)
+        instance vars (count=1):
+            i integer @offset 0
+        EXPRESSION:
+          VAR: i = 0
+          _asign
+          EXPRESSION:
+            NUMBER 6
+        EXPRESSION:
+          VAR: i = 0
+          _asign
+          EXPRESSION:
+            VAR: i = 0
+            *
+            NUMBER 7
+        EXPRESSION:
+          STRING "Test 1 - arithmetic before any dump (6 * 7) = "
+          print
+        EXPRESSION:
+          VAR: i = 0
+          lprint
+        EXPRESSION:
+          STRING "Test 2 - sys dump prints the table at the call point: "
+          print
+        EXPRESSION:
+          STRING "immediate dump follows"
+          lprint
+        EXPRESSION:
+          sys
+          dump
+        EXPRESSION:
+          STRING "Test 3 - sys dumpend defers the dump to end of run: "
+          print
+        EXPRESSION:
+          STRING "flag set, dump comes after the error summary"
+          lprint
+        EXPRESSION:
+          sys
+          dumpend
+        EXPRESSION:
+          STRING "All dump tests completed"
+          lprint
+        EXPRESSION:
+          self
+--- bucket[115] ---
+  at:
+--- bucket[116] ---
+  self
+  -
+  count
+--- bucket[118] ---
+  boolean  (_class)
+    superclass: object
+    instance vars (count=1):
+        aBoolean _boolean @offset 0
+    METHODS [domain 3]  count=3
+      msg: print 
+      PRIMITIVE call[15]
+      msg: == aBoolean #1 object 
+      PRIMITIVE call[5]
+      msg: != aBoolean #1 object 
+      PRIMITIVE call[6]
+--- bucket[120] ---
+  lprint
+  memsafe:
+--- bucket[122] ---
+  ++
+  charbits
+--- bucket[123] ---
+  dumpend
+--- bucket[125] ---
+  _var
+  bytes  (_class)
+    superclass: object
+    METHODS [domain 2]  count=1
+      msg: new: anInteger #1 object 
+      PRIMITIVE call[40]
+    METHODS [domain 3]  count=3
+      msg: byteAt: anInteger #1 object 
+      PRIMITIVE call[41]
+      msg: byteAt: anInteger #1 object put: aByte #1 object 
+      PRIMITIVE call[42]
+      msg: count 
+      PRIMITIVE call[43]
+  +
+--- bucket[127] ---
+  _label
+  memsafe
+===== END DUMP =====
+
+Test 3 - sys dumpend defers the dump to end of run: flag set, dump comes after the error summary
+All dump tests completed
+
+No errors.
+
+===== SYMBOL TABLE DUMP  (size 128) =====
+--- bucket[2] ---
+  string  (_class)
+    superclass: object
+    METHODS [domain 3]  count=1
+      msg: lprint 
+      PRIMITIVE call[16]
+  _goto
+  anAddress
+--- bucket[7] ---
+  _msg
+--- bucket[8] ---
+  _boolean
+--- bucket[9] ---
+  _exprlist
+  sys  (_class)
+    superclass: object
+    METHODS [domain 2]  count=15
+      msg: dump 
+      PRIMITIVE call[19]
+      msg: dumpend 
+      PRIMITIVE call[21]
+      msg: charbits 
+      PRIMITIVE call[28]
+      msg: shortbits 
+      PRIMITIVE call[29]
+      msg: intbits 
+      PRIMITIVE call[30]
+      msg: longbits 
+      PRIMITIVE call[31]
+      msg: longestbits 
+      PRIMITIVE call[32]
+      msg: addrbits 
+      PRIMITIVE call[33]
+      msg: floatbits 
+      PRIMITIVE call[34]
+      msg: doublebits 
+      PRIMITIVE call[35]
+      msg: liveobjects 
+      PRIMITIVE call[36]
+      msg: peek: anAddress #1 object 
+      PRIMITIVE call[46]
+      msg: poke: anAddress #1 object byte: aByte #1 object 
+      PRIMITIVE call[47]
+      msg: memsafe 
+      PRIMITIVE call[48]
+      msg: memsafe: anInteger #1 object 
+      PRIMITIVE call[49]
+    METHODS [domain 3]  count=0
+--- bucket[10] ---
+  _code
+--- bucket[14] ---
+  _block  (_class)
+    superclass: object
+    METHODS [domain 3]  count=0
+--- bucket[16] ---
+  aBoolean
+--- bucket[19] ---
+  object  (_class)
+    METHODS [domain 2]  count=1
+      msg: new 
+      PRIMITIVE call[20]
+    METHODS [domain 3]  count=3
+      msg: print 
+      PRIMITIVE call[17]
+      msg: sizeof 
+      PRIMITIVE call[44]
+      msg: address 
+      PRIMITIVE call[45]
+  >=
+--- bucket[23] ---
+  poke:
+--- bucket[25] ---
+  %
+--- bucket[28] ---
+  _class
+  <=
+--- bucket[29] ---
+  put:
+--- bucket[33] ---
+  new:
+--- bucket[34] ---
+  array  (_class)
+    superclass: object
+    METHODS [domain 2]  count=1
+      msg: new: anInteger #1 object 
+      PRIMITIVE call[37]
+    METHODS [domain 3]  count=3
+      msg: at: anInteger #1 object 
+      PRIMITIVE call[38]
+      msg: at: anInteger #1 object put: aValue #1 object 
+      PRIMITIVE call[39]
+      msg: count 
+      PRIMITIVE call[43]
+  liveobjects
+--- bucket[40] ---
+  _function
+  new
+--- bucket[41] ---
+  longbits
+--- bucket[42] ---
+  _return
+--- bucket[45] ---
+  _methods
+--- bucket[46] ---
+  _asign
+--- bucket[51] ---
+  intbits
+--- bucket[53] ---
+  _instance
+--- bucket[54] ---
+  run
+--- bucket[55] ---
+  integer  (_class)
+    superclass: object
+    instance vars (count=1):
+        aNumber _integer @offset 0
+    METHODS [domain 3]  count=21
+      msg: + anInteger #1 object 
+      PRIMITIVE call[0]
+      msg: - anInteger #1 object 
+      PRIMITIVE call[1]
+      msg: * anInteger #1 object 
+      PRIMITIVE call[2]
+      msg: / anInteger #1 object 
+      PRIMITIVE call[3]
+      msg: % anInteger #1 object 
+      PRIMITIVE call[4]
+      msg: == anInteger #1 object 
+      PRIMITIVE call[5]
+      msg: != anInteger #1 object 
+      PRIMITIVE call[6]
+      msg: < anInteger #1 object 
+      PRIMITIVE call[7]
+      msg: <= anInteger #1 object 
+      PRIMITIVE call[8]
+      msg: > anInteger #1 object 
+      PRIMITIVE call[9]
+      msg: >= anInteger #1 object 
+      PRIMITIVE call[10]
+      msg: & anInteger #1 object 
+      PRIMITIVE call[22]
+      msg: | anInteger #1 object 
+      PRIMITIVE call[23]
+      msg: ^ anInteger #1 object 
+      PRIMITIVE call[24]
+      msg: << anInteger #1 object 
+      PRIMITIVE call[25]
+      msg: >> anInteger #1 object 
+      PRIMITIVE call[26]
+      msg: bitnot 
+      PRIMITIVE call[27]
+      msg: ++ 
+      PRIMITIVE call[11]
+      msg: -- 
+      PRIMITIVE call[12]
+      msg: print 
+      PRIMITIVE call[13]
+      msg: lprint 
+      PRIMITIVE call[14]
+--- bucket[62] ---
+  dump
+--- bucket[64] ---
+  byte:
+--- bucket[66] ---
+  *
+--- bucket[68] ---
+  aValue
+  peek:
+--- bucket[71] ---
+  longestbits
+--- bucket[72] ---
+  _integer
+  addrbits
+--- bucket[75] ---
+  _parameter
+  byteAt:
+--- bucket[78] ---
+  |
+  >>
+--- bucket[80] ---
+  doublebits
+--- bucket[84] ---
+  &
+--- bucket[86] ---
+  !=
+  ^
+--- bucket[87] ---
+  _symbol
+  ==
+--- bucket[90] ---
+  aNumber
+  floatbits
+--- bucket[91] ---
+  address
+--- bucket[93] ---
+  anInteger
+--- bucket[94] ---
+  _primitive
+--- bucket[96] ---
+  _dale
+  <<
+  aByte
+--- bucket[97] ---
+  bitnot
+  sizeof
+--- bucket[98] ---
+  print
+--- bucket[100] ---
+  shortbits
+  i
+--- bucket[102] ---
+  _expr
+--- bucket[103] ---
+  >
+--- bucket[104] ---
+  --
+--- bucket[107] ---
+  /
+--- bucket[108] ---
+  _address  (_class)
+    METHODS [domain 3]  count=1
+      msg: _asign aValue #1 object 
+      PRIMITIVE call[18]
+--- bucket[111] ---
+  _variables
+--- bucket[112] ---
+  <
+  DumpTest  (_class)
+    superclass: object
+    METHODS [domain 3]  count=1
+      msg: run 
+      BLOCK  (exprs=12)
+        instance vars (count=1):
+            i integer @offset 0
+        EXPRESSION:
+          VAR: i = 0
+          _asign
+          EXPRESSION:
+            NUMBER 6
+        EXPRESSION:
+          VAR: i = 0
+          _asign
+          EXPRESSION:
+            VAR: i = 0
+            *
+            NUMBER 7
+        EXPRESSION:
+          STRING "Test 1 - arithmetic before any dump (6 * 7) = "
+          print
+        EXPRESSION:
+          VAR: i = 0
+          lprint
+        EXPRESSION:
+          STRING "Test 2 - sys dump prints the table at the call point: "
+          print
+        EXPRESSION:
+          STRING "immediate dump follows"
+          lprint
+        EXPRESSION:
+          sys
+          dump
+        EXPRESSION:
+          STRING "Test 3 - sys dumpend defers the dump to end of run: "
+          print
+        EXPRESSION:
+          STRING "flag set, dump comes after the error summary"
+          lprint
+        EXPRESSION:
+          sys
+          dumpend
+        EXPRESSION:
+          STRING "All dump tests completed"
+          lprint
+        EXPRESSION:
+          self
+--- bucket[115] ---
+  at:
+--- bucket[116] ---
+  self
+  -
+  count
+--- bucket[118] ---
+  boolean  (_class)
+    superclass: object
+    instance vars (count=1):
+        aBoolean _boolean @offset 0
+    METHODS [domain 3]  count=3
+      msg: print 
+      PRIMITIVE call[15]
+      msg: == aBoolean #1 object 
+      PRIMITIVE call[5]
+      msg: != aBoolean #1 object 
+      PRIMITIVE call[6]
+--- bucket[120] ---
+  lprint
+  memsafe:
+--- bucket[122] ---
+  ++
+  charbits
+--- bucket[123] ---
+  dumpend
+--- bucket[125] ---
+  _var
+  bytes  (_class)
+    superclass: object
+    METHODS [domain 2]  count=1
+      msg: new: anInteger #1 object 
+      PRIMITIVE call[40]
+    METHODS [domain 3]  count=3
+      msg: byteAt: anInteger #1 object 
+      PRIMITIVE call[41]
+      msg: byteAt: anInteger #1 object put: aByte #1 object 
+      PRIMITIVE call[42]
+      msg: count 
+      PRIMITIVE call[43]
+  +
+--- bucket[127] ---
+  _label
+  memsafe
+===== END DUMP =====
+

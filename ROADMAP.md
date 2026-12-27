@@ -94,6 +94,14 @@ parameter()/primary()).  Regression: fulltest 70/70, MemoryTest
 9/9, ArrayTest 25/25, SafeModeTest 11/11, new tests/BraceTest.d
 15/15, plus the nine individual suites.
 
+**v1.3.2 note (Dec 2026):** the regression matrix is an automated gate
+— `run_tests.sh` at the repo root does a clean build, runs all 17
+maintained suites, diffs each against golden output in tests/expected/
+and checks exit codes (SafeViolate trio exits 1; SafeModeTest without
+-safe; SafeViolateIndex with it). Raw-address debug printfs are
+normalized (0x... → 0xADDR) so goldens are ASLR-stable; `--update`
+regenerates goldens after an intended behavior change (Phase 0 item 6).
+
 Sizes (v1.1): eval.c 517, daleprm.c 491, dale3.c 418, preproc.c 334,
 ctype.c 266, dalearch.h 254, dump.c 246, make.c 233, dale.c 195, dale2.c 194,
 dale1.c 183, dale.h 180, dale4.c 146, lex.c 122, hash.c 109, xtdio.c 107,
@@ -268,8 +276,15 @@ evaluator; known correctness issues must not be carried forward.
 5. A `sys free: anObject` primitive plus an allocation census in dump()
    (objects live, per class, total bytes). FreeInstance already exists at
    the C level — expose it, and make the leak visible.
-6. run_tests.sh: run every tests/*.d and diff against expected output. The
-   manual regression matrix becomes an automated gate.
+6. run_tests.sh — DONE Dec 2026: the automated gate, at the repo root.
+   Clean build, then all 17 maintained suites run and diffed against
+   golden output in tests/expected/ (created by the same script's
+   --update mode), with exit codes checked: the SafeViolate trio must
+   halt with exit 1, SafeModeTest runs without -safe, SafeViolateIndex
+   with -safe. Address-valued debug printfs are normalized (0x... →
+   0xADDR) so goldens are ASLR-stable. basedefs.d (an include file,
+   not a suite) and the 1984-era scratch files are excluded; the gate
+   prints a reminder for any tests/*.d the matrix does not cover.
 
 **Exit criteria:** all test programs green under the harness (SimpleTest
 test 15 resolved or documented by item 3); no silent statement swallowing; an
