@@ -70,6 +70,50 @@ OBJPTR eval(object,parameters,locals)
                 if(pv != NULL) memretain(pv);
                 return(pv);
         }
+        else if (class == dINSTANCE) {
+                OBJPTR *recv,*addr;
+                MEMHDR *h;
+                int off,slots;
+                /* an instance variable reference (manual 2.A.3): the
+                   name resolved, at parse time, to slot `off` of the
+                   defining class's variable list (blockvar, make.c);
+                   new: allocates one payload slot per ivar, so the
+                   receiver's slot off is recv[off].  Wrap its address
+                   in a _address value so read, <- and ++/-- all work
+                   through the existing machinery (call-site deref,
+                   assign, ++/-- write-back) exactly as block locals
+                   do. */
+                recv = parameters[0];
+                if(recv == NULL) {
+                        printf("instance variable %s with no receiver\n",
+                               (char *)object[0]);
+                        return(NULL);
+                }
+                if(ClassSymbol(recv) == dCLASS) {
+                        printf("instance variable %s of a class method:"
+                               " the receiver is a class, not an"
+                               " instance\n",(char *)object[0]);
+                        return(NULL);
+                }
+                off = (int)(long)object[1];
+                /* bounds: the receiver's payload slot count comes from
+                   its allocation header (new: sized it to its class's
+                   ivar count) - this also rejects a receiver whose
+                   class does not carry this ivar */
+                h = MEMHDRPTR(recv);
+                slots = (int)((h->mh_size - MEMHDRSZ - POINTERSIZE)
+                              / POINTERSIZE);
+                if(off < 0 || off >= slots) {
+                        printf("instance variable %s not present in the"
+                               " receiver\n",(char *)object[0]);
+                        return(NULL);
+                }
+                addr = NewObject(dADDR,POINTERSIZE);
+                addr[0] = &recv[off];
+                tmppush(addr);
+                memretain(addr);
+                return(addr);
+        }
         else if (class == dEXPR) {
                 return(evalexpr(ExprToList(object),parameters,locals));
         }
@@ -697,10 +741,15 @@ OBJPTR evalblock(block,parameters,locals)
                 /* Skip the implicit 'return self' expression that
                    statements() appends to every block: evaluating it
                    would clobber the result of the last user statement
-                   (the 'self' symbol is not bound to the receiver in
-                   this implementation).  It is recognizable as the
-                   two-slot _expr [dSELF, NULL].  Blocks with an
-                   explicit 'return' never get it appended. */
+                   with the value of the global self symbol.  It is
+                   recognizable as the two-slot _expr [dSELF, NULL].
+                   Blocks with an explicit 'return' never get it
+                   appended.  Since 2.A.3 an in-method self reference
+                   resolves to a _parameter node for slot 0 (the
+                   receiver), so a real `self;` statement no longer
+                   collides with this filter - only the parser's
+                   implicit wrapper matches it now (a bare top-level
+                   `self;` still does, and is skipped). */
                 if (e != NULL && ClassSymbol(e) == dEXPR
                     && e[0] == dSELF && e[1] == NULL)
                         continue;

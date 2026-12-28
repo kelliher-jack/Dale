@@ -13,6 +13,11 @@
    Without sys dumpend or -dumptable, no dump is printed at all.
    Note: this test prints TWO full symbol table dumps (one at the
    sys dump call, one at end of execution) - that is the point.
+   Each dump ends with a LIVE OBJECT CENSUS section: the live
+   registry aggregated by class - perm (permanent parser objects)
+   vs runtime (counted live objects; nonzero at end of run is
+   residue) - plus the registry-vs-MemLive cross-check line
+   (manual 2.A.3).
 */
 #include "basedefs.d"
 

@@ -16,8 +16,11 @@
 #   - basedefs.d is an include file, not a suite - never run directly.
 #   - The 1984-era scratch .d files (hello, linear, minimal, ...) are
 #     not part of the gate; they are listed in SCRATCH below.
-#   - SimpleTest.d's three known language-design lines (tests 1, 10,
-#     13) are part of its golden, by design.
+#   - SimpleTest.d's golden has been clean since the instance-variable
+#     change (manual 2.A.3, Dec 2026): its old "unbound symbol result" /
+#     "unbound symbol value" / "illegal assignment must be a lval"
+#     diagnostics in tests 1 and 10 are gone — the ivar assignments
+#     evaluate now. No special case remains.
 #
 # Usage:
 #   ./run_tests.sh            run the gate; exit 0 iff everything matches
@@ -62,6 +65,8 @@ SUITES=(
 "SafeViolateFront||1"
 "SafeViolateIndex|-safe|1"
 "BraceTest||0"
+"InstanceTest||0"
+"InstanceDeathTest||0"
 )
 
 # 1984-era scratch programs - in tests/ but not part of the gate

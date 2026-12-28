@@ -14,6 +14,9 @@
                     array/byte indices are bounds-checked (manual
                     2.A.18) - set by the -safe option, flipped at run
                     time by the sys memsafe: primitive */
+  int  CensusFlag; /* TRUE => memcensus() after parse() - one stderr
+                      line per live object, by class name: the
+                      end-of-run residue (leak diagnosis) */
   int  lptr,mptr;
   int  errcnt,
            eof,
@@ -170,6 +173,7 @@ main(argc,argv)
     if(strcmp(s,"-dumptable")==0) { DumpFlag=TRUE; continue; }
     if(strcmp(s,"-L")==0)         { OptionL=TRUE;  continue; }
     if(strcmp(s,"-safe")==0)      { MemSafe=TRUE;  continue; }
+    if(strcmp(s,"-census")==0)    { CensusFlag=TRUE; continue; }
     /* normalize(s,"D"); */
     strcpy(t,s);
     /* record the source file's directory for #include resolution */
@@ -204,6 +208,11 @@ main(argc,argv)
        2.A.13).  The flag is sticky: it stays set for any later
        files named on the same command line. */
     if(DumpFlag) dump(table);
+
+    /* census of every live allocation, by class name, on stderr:
+       the end-of-run residue (manual 2.A.3 leak diagnosis).  stderr
+       on purpose - it never touches a golden. */
+    if(CensusFlag) memcensus();
 
     if(inp) fclose(inp);
 /*      fclose(outp); */

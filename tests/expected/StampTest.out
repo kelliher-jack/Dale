@@ -201,7 +201,7 @@ call exprression
 expression(0xADDR,0xADDR,0)
 block(0xADDR, 0xADDR, 0xADDR)
 Test 1 - statements run before a self reference: 41
-Test 2 - method returning self still returns: unbound symbol self
+Test 2 - method returning self answers the receiver:
 Test 3 - execution continued after both: ok
 All stamp tests completed
 

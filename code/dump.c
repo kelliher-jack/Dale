@@ -61,6 +61,13 @@ void dump(OBJPTR table[])
                 printclass(ptr);
         }
     }
+    /* live-object census (manual 2.A.3): the live-allocation registry
+       aggregated by class - perm counts the permanent parser objects,
+       runtime the counted live objects (nonzero at end of run is
+       residue).  Part of every dump: sys dump shows it at the call
+       point, sys dumpend / -dumptable at end of run. */
+    memcensusagg();
+
     printf("===== END DUMP =====\n\n");
 }
 
@@ -208,6 +215,13 @@ static void printexpr(OBJPTR *ptr, int space)
             printspec("PARAM", (OBJPTR *)ptr[i], space + 2);
         else if (cptr == (OBJPTR *)dVAR)
             printspec("VAR", (OBJPTR *)ptr[i], space + 2);
+        else if (cptr == (OBJPTR *)dINSTANCE)
+            /* an instance variable reference (manual 2.A.3): the
+               name and the receiver's slot offset, same node shape
+               as VAR/PARAM.  Without this case the node fell into
+               the final else below, which prints slot 1 (a small
+               integer) as a string - a guaranteed segfault. */
+            printspec("IVAR", (OBJPTR *)ptr[i], space + 2);
         else {
             tmp = (OBJPTR *)ptr[i];
             tab(space + 2);

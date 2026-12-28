@@ -498,10 +498,6 @@ dCLASS: Main.
 call exprression
 expression(0xADDR,0xADDR,0)
 block(0xADDR, 0xADDR, 0xADDR)
-=====================================DALE Language Simple Test Suite===================================== Test 1 - Addition (10 + 20 = 30): 30unbound symbol result
-illegal assignment must be a lval
-Test 2 - Subtraction (50 - 15 = 35): 35Test 3 - Multiplication (7 * 8 = 56): 56Test 4 - Division (100 / 4 = 25): 25Test 5 - Modulo (17 % 5 = 2): 2 Test 6 - Equal (5 == 5): TRUETest 7 - Not Equal (5 != 10): TRUETest 8 - Less Than (3 < 7): TRUETest 9 - Greater Than (10 > 5): TRUE Test 10 - Increment (5++ = 6): 6unbound symbol value
-illegal assignment must be a lval
-Test 11 - Decrement (10-- = 9): 9 Test 12 - String print: Hello WorldThis is a string literal
+=====================================DALE Language Simple Test Suite===================================== Test 1 - Addition (10 + 20 = 30): 30Test 2 - Subtraction (50 - 15 = 35): 35Test 3 - Multiplication (7 * 8 = 56): 56Test 4 - Division (100 / 4 = 25): 25Test 5 - Modulo (17 % 5 = 2): 2 Test 6 - Equal (5 == 5): TRUETest 7 - Not Equal (5 != 10): TRUETest 8 - Less Than (3 < 7): TRUETest 9 - Greater Than (10 > 5): TRUE Test 10 - Increment (5++ = 6): 6Test 11 - Decrement (10-- = 9): 9 Test 12 - String print: Hello WorldThis is a string literal
  Test 13 - Variable assignment (x=1, y=2, z=x+y=3): 3 Test 14 - Combined operations ((100-30)*5/5 = 70): 70Test 15 - Expression with precedence (10 + 5*2 = 20): 20 =====================================All tests completed!=====================================
 No errors.

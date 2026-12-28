@@ -513,16 +513,119 @@
      whose label expected 10 + 5*2 = 20 - it now prints 20, and
      SimpleTest is 15/15.
 
-  2.A.3  Unbound Instance Variables
+  2.A.3  Unbound Instance Variables -- IMPLEMENTED (Dec 2026)
 
-     Instance variables declared in a class are stored in the class
-     definition, but when a new instance is created, the instance
-     variable slots are not properly initialized or bound.  When
-     code references an instance variable (e.g., "result" or
-     "value"), the interpreter prints "unbound symbol" warnings.
-     The variable lookup mechanism (blockvar() in make.c) searches
-     local block variables and method parameters but does not
-     fully search instance variable lists of the current object.
+  The long-open feature (ROADMAP Phase 1 item 1): instance
+  variables now bind, read, assign, and die with their instance.
+  What was true in 1984: the class definition stored its variable
+  list and new: allocated zeroed payload slots for it, but no
+  reference to an ivar inside a method body ever resolved --
+  blockvar() (make.c) searched locals and parameters only, so
+  every mention printed "unbound symbol" and an assignment into
+  one was rejected ("illegal assignment must be a lval").
+
+  THE LOOKUP.  Inside a method body an identifier now resolves in
+  a fixed order: enclosing block locals, method parameters, self,
+  the instance variables of the class the method belongs to, and
+  only then the symbol table as before (blockvar(), make.c).  An
+  ivar hit compiles to an _instance node carrying the ivar's slot
+  offset -- a stamp that had existed unused since 1984, so no new
+  object type was needed.  The scan is own-class only (inherited
+  ivars come with the inheritance work), and ivar types are
+  declarations, not enforcement.  self binds the same way: inside
+  a method body self is the receiver, invocation frame slot 0,
+  bound as the last resort so locals and parameters shadow it; at
+  the top level self stays the honest unbound symbol.  methods()
+  (dale3.c) clears currentmsg after each method body so nothing
+  outside a method body can misbind against a stale method.
+
+      class counter
+        superclass: object
+        instance variables:
+          tally _integer; bag _object.
+        instance methods:
+         external
+          set: $ aValue   { tally <- aValue; }
+          get             { tally; }
+          bump            { tally ++; }
+      endclass.
+
+  THE REFERENCE.  eval() resolves an _instance node to a
+  _address of the receiving instance's slot, so read, <- and
+  ++/-- flow through the existing address machinery exactly as
+  block locals do (call-site dereference, assign, write-back).
+  Three guards reject misuse with named diagnostics: no receiver;
+  a class-method receiver ("the receiver is a class, not an
+  instance" -- in a class method self is the class); and a bounds
+  check against the receiver's allocation header, which also
+  catches a receiver whose class does not carry the ivar.  An
+  unwritten ivar reads as NULL -- "expression evaluated to
+  NULL", like an unwritten array slot (2.A.18); new: zeroes
+  every slot at birth and there is no nil object.
+
+  LIFETIMES.  An instance's slots own their values in the
+  reference-counting discipline of 2.A.17: assignment and the
+  ++/-- write-back retain the new value and release the old, and
+  a dying instance releases every non-NULL slot before it goes --
+  the same dying-container walk arrays use (memrelease,
+  dalemem.c) -- so a holder instance releases what it holds and
+  nested chains cascade.  Reference cycles through ivars remain
+  the known limit of reference counting (2.A.17): a cycle's
+  second release hits the "released without an owner" fault,
+  cleanly.
+
+  SCOPE SEMANTICS.  A var declared inside a block gets its slot
+  in the enclosing METHOD's activation frame: a block is not a
+  scope boundary, and block locals live until their slot is
+  rebound or the method returns.  An object stashed in a
+  block-local of a running method therefore stays alive for the
+  whole method; only a CALLEE's frame close proves a death.
+  tests/InstanceDeathTest.d is built on this -- its deathcheck
+  helpers construct and drop in callee methods, then compare
+  sys liveobjects deltas around the call.
+
+  LEAK TOOLING (the census half of ROADMAP Phase 0 item 5,
+  pulled forward).  Every dump now ends with a LIVE OBJECT
+  CENSUS section: the live-allocation registry of 2.A.18
+  aggregated by class -- one row per class, perm (permanent
+  parser objects, immortal by design) beside runtime (counted
+  live objects; nonzero at end of run is residue, and the class
+  name says who) -- plus a registry-total vs MemLive cross-check
+  line.  sys dump shows the census at its call point (a live
+  instance is visible there, by class name); sys dumpend /
+  -dumptable at end of run.  For object-by-object detail there
+  is a command-line option:
+
+      ./dale -census program.d
+
+  one stderr line per live object (class name, P or R, run-time
+  integer values), on stderr so it never touches a golden.
+  dump() also prints ivar references as IVAR: name = offset.
+
+  Two parser limits surfaced while this was built.  A block body
+  holds at most 46 statements (sexpression(), dale3.c, stores
+  into an 48-slot stack buffer): the 47th and every later
+  statement is reported with the 1984 "too many statments" typo
+  and discarded, and the errcnt increment poisons the top-level
+  statement after the block -- split long bodies across section
+  methods or nested blocks, each of which gets a fresh count.
+  And the end-of-run census can differ by one permanent
+  _exprlist node depending on where the final statement window
+  falls (ExprToList's list nodes are freed as the evaluator
+  walks them, but a window ending mid-walk can leave one alive):
+  it does not accumulate, is deterministic per program, and is
+  immaterial -- expect the +-1 when comparing census totals
+  between programs.
+
+  Verified by tests/InstanceTest.d (14/14: set/get, ++ and
+  whileTrue: write-backs, an ivar holding an array, self as
+  receiver and self sends, shadowing by locals and parameters,
+  the two diagnostics above) and tests/InstanceDeathTest.d
+  (8/8: instance death, rebinding releases, holder chains,
+  two-owners release-once -- zero run-time residue under
+  -census).  SimpleTest's tests 1 and 10 assign through their
+  ivars now, so its last known-issue diagnostics are gone and
+  its golden is fully clean.  Full regression: 19/19 suites.
 
   2.A.4  N-ary Parameters -- IMPLEMENTED (Nov 2026)
 
@@ -699,6 +802,12 @@
      tests/DumpTest.d (3/3, two dumps by design); the full suite
      shows no regressions and no automatic dump anywhere.
      (Commit 123a593.)
+
+     EXTENDED (Dec 2026, with 2.A.3): every dump ends with a LIVE
+     OBJECT CENSUS section -- the live-allocation registry of
+     2.A.18 aggregated by class (perm vs runtime counts, plus the
+     registry-vs-MemLive cross-check) -- and instance variable
+     references print as IVAR: name = offset.  See 2.A.3.
 
   2.A.14  C-Like Binary Operator Precedence (IMPLEMENTED Nov 2026)
 

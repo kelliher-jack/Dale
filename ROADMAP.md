@@ -102,6 +102,23 @@ and checks exit codes (SafeViolate trio exits 1; SafeModeTest without
 normalized (0x... → 0xADDR) so goldens are ASLR-stable; `--update`
 regenerates goldens after an intended behavior change (Phase 0 item 6).
 
+**v1.4 note (Dec 2026):** instance variables landed (manual 2.A.3,
+Phase 1 item 1 — the long-open feature). Inside a method body an
+identifier resolves locals → parameters → self → the class's ivar
+list; an ivar hit compiles to an _instance node (the previously
+unused stamp) that eval() resolves to a _address of the receiver's
+slot, so read, <- and ++/-- flow through the existing machinery.
+Slots own their values (2.A.17 discipline); a dying instance
+releases every slot (the same dying-container walk arrays use);
+reference cycles through ivars remain the refcounting limit. The
+census half of Phase 0 item 5 also landed: `-census` (one stderr
+line per live object) and a LIVE OBJECT CENSUS section in every
+dump() (by-class perm/runtime histogram + MemLive cross-check) —
+the `sys free:` primitive half remains open. Regression: 19/19
+suites (new tests/InstanceTest.d 14/14 and
+tests/InstanceDeathTest.d 8/8; SimpleTest's last known-issue
+diagnostics are gone — its golden is clean).
+
 Sizes (v1.1): eval.c 517, daleprm.c 491, dale3.c 418, preproc.c 334,
 ctype.c 266, dalearch.h 254, dump.c 246, make.c 233, dale.c 195, dale2.c 194,
 dale1.c 183, dale.h 180, dale4.c 146, lex.c 122, hash.c 109, xtdio.c 107,
@@ -151,8 +168,8 @@ What it does well:
 |---|---|---|
 | G1 interpreted + compiled | Tree-walking interpreter only; the "AST" is built from the same stamped objects the runtime uses | No typed IR, no backend — and codegen needs static type and layout information that does not exist yet |
 | G2 environment | Batch main(); statement-at-a-time REPL inside parse() | One global symbol table and global parser state — not reentrant, no modules, no dependency graph, no daemon to host background work |
-| G3 C-like systems language | C-ish syntax heritage, _address, external markers, #dipthong; machine-width integers, the dalearch.h fixed-width profile with runtime width introspection, and bitwise/shift operators (Nov 2026) | Static types, typed fixed-width classes (int8/16/32/64 as stamped types), arrays/records, layout control, real FFI, freestanding mode |
-| G4 strictness dial | malloc-only; transient expr nodes freed, user objects never | No free primitive, no collector, no arena, no ownership analysis — and no module boundary to attach a strictness attribute to |
+| G3 C-like systems language | C-ish syntax heritage, _address, external markers, #dipthong; machine-width integers, the dalearch.h fixed-width profile with runtime width introspection, and bitwise/shift operators (Nov 2026); instance variables on user classes (Dec 2026, 2.A.3) | Static types, typed fixed-width classes (int8/16/32/64 as stamped types), records, layout control, real FFI, freestanding mode |
+| G4 strictness dial | Reference-counted lifetimes (2.A.17): statement-end temporaries, frame-close locals, escaping values owned by slots; arrays/bytes with slot ownership (2.A.18); the safe/dangerous raw-access dial (2.A.18) | No free primitive, no collector (cycles), no arena, no ownership analysis — and no module boundary to attach a strictness attribute to |
 | G5 AI structure selection | Classes, single inheritance, dynamic send — the name is the intent | No protocols/abstract types with hidden representation, no contracts or cost models, no collection library, no usage profiling, no selection machinery, no agent integration point |
 
 ### 3.3 Code-level limitations found in this review
@@ -167,10 +184,13 @@ What it does well:
    b415d9e, manual 2.A.16): & | ^ << >> and prefix ~ (bitnot) as primitives
    22-27 on the full C precedence ladder, with cross-machine-defined shift
    semantics (saturating counts, two's-complement wrap).
-3. **No arrays, no records/structs, no generics, no protocols** (confirmed
-   against the manual and grammar). The only aggregate is the class instance —
-   and instance variables themselves are still unimplemented (manual 2.A.3,
-   the long-open feature).
+3. **No records/structs, no generics, no protocols** (confirmed
+   against the manual and grammar). The only aggregate is the class
+   instance — and its instance variables are IMPLEMENTED as of
+   Dec 2026 (manual 2.A.3: ivar references resolve to receiver-slot
+   addresses; slots own their values; a dying instance releases
+   them). Packed value records with explicit layout remain open
+   (Phase 1 item 5).
 4. **No lifetime management for user objects.** All 14 FreeInstance call
    sites are in eval.c, freeing the evaluator's own expression-list nodes;
    no free primitive exists and there is no collector — every integer produced
@@ -275,9 +295,15 @@ evaluator; known correctness issues must not be carried forward.
    9223372036854775807 (fulltest.d machineWidth).
 5. A `sys free: anObject` primitive plus an allocation census in dump()
    (objects live, per class, total bytes). FreeInstance already exists at
-   the C level — expose it, and make the leak visible.
+   the C level — expose it, and make the leak visible. HALF DONE Dec 2026
+   (with 2.A.3): the census exists — a LIVE OBJECT CENSUS section in
+   every dump() (per class: perm/runtime counts, registry-vs-MemLive
+   cross-check) plus the -census option for object-by-object detail on
+   stderr. The `sys free:` primitive remains open (in a counted world a
+   free is a release; reference cycles are the real reason to want it).
 6. run_tests.sh — DONE Dec 2026: the automated gate, at the repo root.
-   Clean build, then all 17 maintained suites run and diffed against
+   Clean build, then all maintained suites (19 as of the 2.A.3 change)
+   run and diffed against
    golden output in tests/expected/ (created by the same script's
    --update mode), with exit codes checked: the SafeViolate trio must
    halt with exit 1, SafeModeTest runs without -safe, SafeViolateIndex
@@ -296,11 +322,20 @@ the dump() census accounts for every live object.
 **Goal:** Dale can express real firmware-shaped programs — G3, the language
 core everything else compiles.
 
-1. **Instance variables (2.A.3)** — the long-open first step, unblocked by
-   the stamp fix: eval binds self (parameters[0]) for the dSELF symbol;
-   MkClass gains per-class layout; instance variable access compiles to slot
-   reads. Nothing downstream — types, layout, collections, the compiler —
-   makes sense without object state.
+1. **Instance variables (2.A.3)** — DONE Dec 2026 (manual 2.A.3): self
+   binds to the receiver inside method bodies (frame slot 0, last-resort
+   so locals and parameters shadow it); ivar references compile to
+   _instance nodes (the previously unused stamp) that eval() resolves
+   to _addresses of the receiver's slots, so read, <- and ++/-- flow
+   through the existing machinery; slots own their values and a dying
+   instance releases them; own-class only — inherited ivars come with
+   the inheritance work. (The original sketch — "eval binds self for
+   the dSELF symbol; MkClass gains per-class layout; access compiles
+   to slot reads" — was overtaken by what the code already had:
+   class() has always stored the ivar triples, and new: sizes the
+   payload to them.) The original case for priority stands: nothing
+   downstream — types, layout, collections, the compiler — makes
+   sense without object state.
 2. Static types, opt-in and inferred: annotations on variables, parameters,
    returns; a sema pass (new sema.c) checks annotated code at build time;
    unannotated code stays dynamic. Advisory first, enforced per module from
@@ -529,14 +564,15 @@ Open design questions:
 
 ## 8. Immediate next steps (PR-sized, in order)
 
-1. Instance variables (2.A.3) — Phase 1 item 1, unblocked by the stamp fix:
-   self binding through dSELF in eval, then instance variable access.
-2. `sys free:` and the allocation census in dump() — Phase 0 item 5;
-   FreeInstance is already there.
+1. Floats — real-number literals and arithmetic on the DALE_REAL family
+   member dalearch.h already defines (to be documented as manual 2.A.20);
+   the natural language-surface step after machine-width integers.
+2. `sys free:` — the remaining half of Phase 0 item 5 (the census half
+   landed with 2.A.3, Dec 2026); FreeInstance is already there, and in a
+   counted world a free is a release.
 3. Delimiter-aware reserved words — Phase 0 item 1.
-4. run_tests.sh — Phase 0 item 6.
-5. Typed fixed-width classes (int8/16/32/64) — Phase 1 item 3, building on
-   the dalearch.h profile and the width introspection that just landed.
+4. Typed fixed-width classes (int8/16/32/64) — Phase 1 item 3, building on
+   the dalearch.h profile and the width introspection that already landed.
 
 Each is one session of work in this project's rhythm: implement,
 regression-test every program, update the manual and known-issues, commit,

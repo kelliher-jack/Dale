@@ -242,6 +242,15 @@ methods(list,max,index)
     }
     if(block(&blockptr,NULL,&offset)) MkProc(blockptr,list,*index-1);
     else if(primitive(&blockptr)) MkProc(blockptr,list,*index-1);
+    /* currentmsg is live only while the method's own pattern and
+       body are being parsed: blockvar() resolves identifiers against
+       it (parameter names, and since 2.A.3 the self binding).  Clear
+       it here so a top-level statement can never resolve against the
+       stale pattern of the last method parsed - until now an
+       identifier matching a parameter name of the most recently
+       parsed method silently misbound to that method's frame slot at
+       the top level. */
+    currentmsg=NULL;
     return(1);
   }
 

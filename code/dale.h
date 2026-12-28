@@ -223,6 +223,11 @@ extern int  MemSafe;           /* TRUE: safe memory mode - every raw
                                   address access and every array/byte
                                   index is bounds-checked (2.A.18) */
 extern OBJPTR NewObject();     /* counted run-time allocation (dalemem.c) */
+extern void memcensus();       /* diagnostic: one stderr line per live
+                                  object, by class name (-census) */
+extern void memcensusagg();    /* the by-class live-registry histogram
+                                  dump() appends to every symbol table
+                                  dump (manual 2.A.3) */
 extern void memretain();       /* take one owner's reference */
 extern void memrelease();      /* drop one owner's reference */
 extern void tmppush();         /* retain + stack for the current statement */

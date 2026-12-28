@@ -7,12 +7,13 @@
    reaches its dSYMBOL branch for them instead of falling through
    every class branch and returning the raw bucket.
 
-   What is verified here: an explicit self reference inside a method
-   now reports itself honestly as an unbound symbol (a visible
-   warning instead of silently evaluating to the raw self bucket),
-   evaluation continues normally, a method can still return self,
-   and nothing crashes.  Binding self to the current receiver is the
-   follow-up work that comes with instance variables (manual 2.A.3).
+   What is verified here (updated for 2.A.3): an explicit self
+   reference inside a method now BINDS to the receiver - a trailing
+   self; statement is the block's value, and `return self` answers
+   the receiver instead of reporting an unbound symbol.  Statements
+   still run normally before a self reference, evaluation continues,
+   and nothing crashes.  At the top level (outside any method body)
+   self remains the honest unbound symbol.
 */
 #include "basedefs.d"
 
@@ -33,7 +34,7 @@ class StampTest
 
     yieldsSelf
       ($
-        "Test 2 - method returning self still returns: " print;
+        "Test 2 - method returning self answers the receiver:" lprint;
         return self;
       $)
 

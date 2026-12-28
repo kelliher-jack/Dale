@@ -506,6 +506,24 @@ Test 2 - sys dump prints the table at the call point: immediate dump follows
 --- bucket[127] ---
   _label
   memsafe
+
+===== LIVE OBJECT CENSUS =====
+  perm: permanent parser objects   runtime: counted live objects
+  class                   perm  runtime    total
+  integer                    2        1        3
+  DumpTest                   0        1        1
+  string                    86        0       86
+  _symbol                   83        0       83
+  _msg                      54        0       54
+  _primitive                53        0       53
+  _expr                     16        0       16
+  _methods                  14        0       14
+  _class                    10        0       10
+  (no class)                 5        0        5
+  _var                       4        0        4
+  _variables                 3        0        3
+  _block                     1        0        1
+  registry total 333  MemLive 333  (match)
 ===== END DUMP =====
 
 Test 3 - sys dumpend defers the dump to end of run: flag set, dump comes after the error summary
@@ -833,5 +851,22 @@ No errors.
 --- bucket[127] ---
   _label
   memsafe
+
+===== LIVE OBJECT CENSUS =====
+  perm: permanent parser objects   runtime: counted live objects
+  class                   perm  runtime    total
+  string                    86        0       86
+  _symbol                   83        0       83
+  _msg                      54        0       54
+  _primitive                53        0       53
+  _expr                     16        0       16
+  _methods                  14        0       14
+  _class                    10        0       10
+  (no class)                 5        0        5
+  _var                       4        0        4
+  _variables                 3        0        3
+  integer                    2        0        2
+  _block                     1        0        1
+  registry total 331  MemLive 331  (match)
 ===== END DUMP =====
 

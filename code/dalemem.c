@@ -120,8 +120,9 @@ void memretain(o)
 /* memrelease - drop one owner's reference.  Zero owners left: the
    object is dead, free it.  Below zero is an accounting bug (someone
    released without owning): stop with a clear message rather than
-   corrupt the heap.  An array's slots own their elements (manual
-   2.A.18): the dying array releases each one before it goes. */
+   corrupt the heap.  A container's slots own their contents - arrays
+   (manual 2.A.18) and instances of user classes (manual 2.A.3): the
+   dying container releases each one before it goes. */
 void memrelease(o)
         OBJPTR *o;
 {
@@ -135,14 +136,35 @@ void memrelease(o)
         printf("dale memory fault: object released without an owner\n");
         exit(1);
     }
-    if(ClassSymbol((OBJPTR)o) == dARRAY) {
-        OBJPTR *slots;
+    /* A container's slots own their contents, so the dying container
+       releases each one before it goes.  Two container classes own
+       slots: arrays (manual 2.A.18) and instances of user classes
+       (manual 2.A.3) - an instance's payload is the ivar layout new:
+       sized to its class's variable list, and each slot owns the
+       value bound into it (assign, the ++/-- write-back), exactly as
+       a variable slot or an array slot owns its value.  Raw-value
+       classes are never walked: an integer's, boolean's, address
+       wrapper's or byte buffer's payload is the value itself, not
+       object pointers, and memrelease of a non-pointer would fault.
+       (Strings and class definitions cannot reach this path - parser
+       objects are permanent, turned away at the mh_perm check above -
+       but they stay on the exclusion list as defense.)  Reference
+       cycles through instance variables remain the known limit of
+       reference counting: a cycle's second release hits the
+       "released without an owner" fault above, cleanly. */
+    {
+        OBJPTR *slots,cs;
         DALE_LONGEST i,n;
-        slots = o;
-        n = (DALE_LONGEST)((h->mh_size - MEMHDRSZ - POINTERSIZE)
-                           / POINTERSIZE);
-        for(i=0;i<n;i++)
-            if(slots[i] != NULL) memrelease(slots[i]);
+        cs = ClassSymbol((OBJPTR)o);
+        if(cs == dARRAY
+           || (cs != dINTEGER && cs != dBOOLEAN && cs != dBYTES
+               && cs != dSTRING && cs != dADDR && cs != dCLASS)) {
+            slots = o;
+            n = (DALE_LONGEST)((h->mh_size - MEMHDRSZ - POINTERSIZE)
+                               / POINTERSIZE);
+            for(i=0;i<n;i++)
+                if(slots[i] != NULL) memrelease(slots[i]);
+        }
     }
     MemLive = MemLive - 1;
     memregleave(h);   /* out of the registry BEFORE the block is freed:
@@ -203,6 +225,170 @@ void tmpdrop(mark)
     }
 }
 
+
+/* memcensus - diagnostic histogram of the live-allocation registry
+   (manual 2.A.18): one stderr line per live object, carrying the
+   class name from its header, newest allocation first.  main() calls
+   it under the -census option, after parse() has run the program, so
+   the census is the end-of-program residue: a class count that
+   should be zero and is not is a leak, and the class name says who.
+   Cross-check: the registry walk total should equal MemLive. */
+void memcensus()
+{
+        MEMHDR *h;
+        OBJPTR *op;
+        DALE_LONGEST n;
+        n = 0;
+        for(h=MemReg; h != NULL; h=h->mh_next) {
+                op = (OBJPTR *)((char *)h + MEMHDRSZ);
+                if(op[0] != NULL && ((OBJPTR *)op[0])[STRPTR] != NULL) {
+                        fprintf(stderr,"live %s",
+                                (char *)((OBJPTR *)op[0])[STRPTR]);
+                        /* P: permanent parser object (never freed, by
+                           design - not residue).  R: run-time object
+                           (counted; alive at end means its owners did
+                           not all release).  A run-time integer also
+                           shows its value: a leak is identified by it */
+                        fprintf(stderr,"%s",h->mh_perm ? " P" : " R");
+                        if(!h->mh_perm && op[0] == (OBJPTR)dINTEGER)
+                                fprintf(stderr," %d",
+                                        (int)((DALE_LONGEST *)op)[1]);
+                        fprintf(stderr,"\n");
+                }
+                else {
+                        /* no resolvable class name (e.g. list nodes):
+                           still show its perm/run-time kind, so a
+                           run-time stray is not invisible */
+                        fprintf(stderr,"live (no class)%s\n",
+                                h->mh_perm ? " P" : " R");
+                }
+                n = n + 1;
+        }
+        fprintf(stderr,"live registry total ");
+        fprintf(stderr,DALE_LONGEST_FMT,n);
+        fprintf(stderr," MemLive ");
+        fprintf(stderr,DALE_LONGEST_FMT,MemLive);
+        fprintf(stderr,"\n");
+}
+
+/* ---- the census histogram in dump output ----------------------------
+   The by-class aggregation of the same live-allocation registry
+   memcensus() walks object by object: one row per class - its
+   permanent parser objects (perm: immortal by design, not residue)
+   and its counted run-time objects (runtime: alive right now; a
+   class that should be zero at end of run and is not is a leak,
+   manual 2.A.3).  dump() appends the table to every symbol table
+   dump, so the mid-run sys dump shows the census at its call point
+   and the end-of-run dump (sys dumpend, -dumptable) shows the
+   end-of-program residue.  stdout on purpose: this is dump output
+   and lands in the goldens, unlike memcensus()'s stderr stream. */
+
+struct crow {
+        OBJPTR sym;            /* the class bucket pointer; NULL for
+                                  objects with no resolvable class
+                                  (list nodes) - all share one row */
+        char  *name;           /* the class name, or "(no class)" */
+        DALE_LONGEST perm;     /* permanent parser objects */
+        DALE_LONGEST run;      /* counted live objects */
+        DALE_LONGEST total;    /* perm + run */
+};
+
+/* censuslt - row order for the histogram: run-time count first (the
+   leak suspects lead), then total, then name - every tie is broken,
+   so the table is deterministic */
+static int censuslt(a,b)
+        struct crow *a,*b;
+{
+        if(a->run != b->run) return(a->run > b->run);
+        if(a->total != b->total) return(a->total > b->total);
+        return(strcmp(a->name,b->name) < 0);
+}
+
+void memcensusagg()
+{
+        struct crow *rows,*grown,hold;
+        int nrow,cap,i,j;
+        MEMHDR *h;
+        OBJPTR *op,key;
+        char *nm;
+        char pb[24],rb[24],tb[24];
+        DALE_LONGEST n;
+
+        cap = 32;              /* distinct classes, doubled on demand */
+        rows = (struct crow *)malloc(cap*sizeof(struct crow));
+        if(rows == NULL) memfault();
+        nrow = 0;
+        n = 0;
+        for(h=MemReg; h != NULL; h=h->mh_next) {
+                op = (OBJPTR *)((char *)h + MEMHDRSZ);
+                nm = NULL;
+                key = op[0];
+                if(key != NULL && ((OBJPTR *)key)[STRPTR] != NULL)
+                        nm = (char *)((OBJPTR *)key)[STRPTR];
+                if(nm == NULL)
+                        key = NULL;   /* unnameable: the shared row */
+                for(i=0; i<nrow; i++)
+                        if(rows[i].sym == key) break;
+                if(i == nrow) {       /* first sight of this class */
+                        if(nrow == cap) {
+                                cap = cap + cap;
+                                grown = (struct crow *)realloc(
+                                        rows,cap*sizeof(struct crow));
+                                if(grown == NULL) memfault();
+                                rows = grown;
+                        }
+                        rows[nrow].sym = key;
+                        rows[nrow].name =
+                                (nm != NULL) ? nm : "(no class)";
+                        rows[nrow].perm = 0;
+                        rows[nrow].run = 0;
+                        rows[nrow].total = 0;
+                        nrow = nrow + 1;
+                }
+                if(h->mh_perm)
+                        rows[i].perm = rows[i].perm + 1;
+                else
+                        rows[i].run = rows[i].run + 1;
+                rows[i].total = rows[i].total + 1;
+                n = n + 1;
+        }
+        /* insertion sort - the row count is the distinct-class
+           count, a few dozen at most */
+        for(i=1; i<nrow; i++) {
+                hold = rows[i];
+                j = i - 1;
+                while(j >= 0 && censuslt(&hold,&rows[j])) {
+                        rows[j+1] = rows[j];
+                        j = j - 1;
+                }
+                rows[j+1] = hold;
+        }
+        printf("\n");
+        printf("===== LIVE OBJECT CENSUS =====\n");
+        printf("  perm: permanent parser objects"
+               "   runtime: counted live objects\n");
+        printf("  %-18s %9s %8s %8s\n",
+               "class","perm","runtime","total");
+        for(i=0; i<nrow; i++) {
+                /* DALE_LONGEST_FMT carries no field width: format
+                   each count into a buffer first, then print it with
+                   a fixed %s width - the columns line up on every
+                   machine family */
+                sprintf(pb,DALE_LONGEST_FMT,rows[i].perm);
+                sprintf(rb,DALE_LONGEST_FMT,rows[i].run);
+                sprintf(tb,DALE_LONGEST_FMT,rows[i].total);
+                printf("  %-18s %9s %8s %8s\n",
+                       rows[i].name,pb,rb,tb);
+        }
+        printf("  registry total ");
+        printf(DALE_LONGEST_FMT,n);
+        printf("  MemLive ");
+        printf(DALE_LONGEST_FMT,MemLive);
+        /* the cross-check rides along in the golden: a dump that
+           carries this table verifies the bookkeeping itself */
+        printf("  (%s)\n",(n == MemLive) ? "match" : "MISMATCH");
+        free((char *)rows);
+}
 
 /* ---- safe memory mode (manual 2.A.18) ------------------------------
    MemSafe (the -safe option or the sys memsafe: primitive) switches

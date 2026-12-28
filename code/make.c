@@ -217,6 +217,38 @@ OBJPTR blockvar(id,searchptr)
   if((ptr != 0) && (ptr2 != 0))
     error("name conflict");
   else if(ptr2) ptr=ptr2;
+  /* self: inside a method body, self is the receiver - invocation
+     frame slot 0 (the eval convention: parameters[0] always refers
+     to self).  The message template never names slot 0, so no
+     pattern scan can find it: bind it here, as the LAST resort -
+     locals and parameters shadow it - and only while a method body
+     is being parsed (currentmsg live).  At the top level self stays
+     the honest unbound symbol (manual 2.A.3). */
+  if(ptr == NULL && currentmsg != NULL && strcmp(id,"self") == 0)
+    ptr = MkVar(str,0,dPARAMETER);
+  /* instance variables (manual 2.A.3): after locals, parameters and
+     self have all declined the name, and only while a method body
+     is being parsed (currentmsg live; currentclass is then the
+     class whose method it is), scan that class's instance variable
+     list - the name/type/offset triples class() stored through
+     MkInstance into currentclass[1].  The winning offset is the
+     payload slot new: allocates for this ivar, so the reference is
+     stamped _instance and eval() resolves it to an address of the
+     receiver's slot; read, <- and ++/-- then flow through the
+     existing _address machinery.  v0 is own-class only:
+     findprimary() walks superclasses to find methods, but this scan
+     does not walk them for variables - inherited ivars come with
+     the inheritance work. */
+  if(ptr == NULL && currentmsg != NULL && currentclass != NULL) {
+    OBJPTR *ivs;
+    ivs = (OBJPTR *)currentclass[1];
+    if(ivs != NULL)
+      for(i=2;i<3*(unsigned int)ivs[1];i+=3)
+        if(ivs[i]==str) {
+          ptr=MkVar(str,ivs[i+2],dINSTANCE);
+          break;
+        }
+  }
   return(ptr);
 }
   
