@@ -360,6 +360,66 @@ core everything else compiles.
    registry.
 8. Freestanding runtime core (dalemin): the primitives and object machinery
    with no stdio dependency, for -ffreestanding targets.
+9. C-style control-flow surface syntax via a source desugarer — a new
+   code/desugar.c rewrites statement-position `if`/`while`/`for` into
+   canonical base-Dale text ahead of preproc.c/lex.c; the parser,
+   evaluator, and dump are untouched. It is a whole-file pass hooked at
+   the two fopen sites (main's source file and doinclude()'s, so
+   #include'd files desugar too), because C-style headers and bodies run
+   across lines and the line-at-a-time preprocessor cannot look ahead.
+   Ground rules verified against the live interpreter (Dec 2026 review):
+
+   - `if (c) {a}` → `(c) ifTrue: {a}`. With `else`: evaluate c once into
+     a fresh boolean in a wrapper block, then send it ifTrue:/ifFalse: —
+     a chained `ifTrue: A ifFalse: B` does not work today (verified:
+     ifTrue: answers its block's value, so the ifFalse: receiver is not
+     a boolean). An optional ~15-line eval.c fix makes the chain form
+     work and simplifies the else desugar; independent, testable on
+     its own.
+   - `while (c) {b}` → `($ c; $) whileTrue: {b}` — the receiver must be
+     a block: the condition is re-evaluated every pass.
+   - `for (i = 0; i < n; i = i + 1) {b}` → `i <- 0; ($ i < n; $)
+     whileTrue: { b; i <- i + 1 };` spliced in place — C89-style
+     scoping (i pre-declared, the loop leaks it as C's does), the
+     header `=` read as `<-`.
+   - Braces already mean blocks (2.A.19), so only the keyword and the
+     ordering change; all three C-style shapes are hard parse errors
+     today (verified: `missing ;`, `closing parin expected`), so no
+     existing program can regress — and text outside recognized
+     constructs passes through verbatim, keeping existing goldens
+     byte-stable.
+   - Statement position is the only trigger: `if` is not reserved
+     (reserved() is return/var/instance/endclass/external/primitive/
+     internal/goto/label), so `foo if (x) {y}` mid-expression parses
+     today and must not be rewritten.
+   - A quote/comment-aware scanner matches `)` and `}` by depth count
+     and rewrites nested constructs recursively; `-nodesugar` runs old
+     sources unfiltered, and `-L` already echoes the desugared lines.
+
+   Second slice, same machinery: quantifier notation. Linear form
+   first — `Σ(i; 1; n; i*i)` desugars to a wrapper block (fresh integer
+   accumulator, whileTrue: loop, the accumulator as the last
+   statement), so it works as an expression:
+   `sum <- Σ(i; 1; n; i*i);`. `Π(i; 1; n; i*i)` is the same template
+   with `*`, accumulator seeded to 1. Unicode sub/superscripts
+   (Σᵢ₌₁ⁿ i*i — design syntax only) are sugar over the linear form,
+   deferred until it proves out; a real-valued Σ is a documented
+   follow-up (an always-real accumulator would print integer sums with
+   the forced .0 of 2.A.20). Non-ASCII is owned at this layer, period:
+   the lexer cannot see Σ today (ch is a signed char and alpha()
+   indexes _ctype_[1+(c)], so a 0xCE byte indexes before the table —
+   undefined behavior); the fix is not teaching the 1984 ctype tables
+   UTF-8 but having the desugarer consume UTF-8 and emit pure ASCII.
+
+   Why desugar rather than a grammar change: one canonical core form.
+   The Phase 3 compiler and the Phase 6 selector analyze
+   whileTrue:-plus-blocks no matter which surface produced it —
+   surface stays pluggable, core stays small, every future surface
+   form is one desugar rule instead of a grammar change. Tests:
+   tests/CStyleTest.d, each C-style form paired with its literal
+   base-Dale expansion and outputs diffed (the parity gate); a Σ suite
+   with the second slice; goldens via run_tests.sh --update; manual
+   2.A.21.
 
 **Exit criteria:** a Dale program that manipulates bits in typed records with
 instance state runs green, and its objects are visible in the dump() census.
@@ -522,7 +582,7 @@ eventually wants its own backend.
 | dale.c (178) | becomes the batch driver and daemon entry | 4 |
 | xtdio.c (107), ctype.c (266), lists.c (66) | survive as-is | — |
 | test.c (406) | a standalone C test program, not part of the build (no test.o); keep as reference | — |
-| sema.c, ir.c, cgen.c, borrow.c, usage.c, select.c, daemon | NEW | 1–6 |
+| desugar.c, sema.c, ir.c, cgen.c, borrow.c, usage.c, select.c, daemon | NEW | 1–6 |
 
 Nearly all of today's ~3,600 lines survive. The plan adds components beside
 the 1984 core rather than replacing it.
@@ -576,11 +636,17 @@ Open design questions:
    whole reals, DALE_REAL_SLOTS union storage. Gate 20/20
    (FloatTest added; the startup "real" stamp shifted every dump
    census by +2 — DumpTest's golden regenerated and reviewed).
-2. `sys free:` — the remaining half of Phase 0 item 5 (the census half
+2. C-style control-flow surface syntax (if/while/for, then Σ/Π) — the
+   NEXT implementation item (designer's call, Dec 2026; Phase 1 item 9):
+   the source desugarer, with its transform table and ground rules
+   verified against the live interpreter in the Dec 2026 review. One
+   session for if/while/for; the Σ/Π quantifier notation is a second
+   session on the same machinery.
+3. `sys free:` — the remaining half of Phase 0 item 5 (the census half
    landed with 2.A.3, Dec 2026); FreeInstance is already there, and in a
    counted world a free is a release.
-3. Delimiter-aware reserved words — Phase 0 item 1.
-4. Typed fixed-width classes (int8/16/32/64) — Phase 1 item 3, building on
+4. Delimiter-aware reserved words — Phase 0 item 1.
+5. Typed fixed-width classes (int8/16/32/64) — Phase 1 item 3, building on
    the dalearch.h profile and the width introspection that already landed.
 
 Each is one session of work in this project's rhythm: implement,
