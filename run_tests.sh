@@ -32,8 +32,8 @@
 # (expression(0x..), block(0x..), MkInstance(0x..), [%p]) which ASLR
 # changes on every run.  Both capture and compare normalize every
 # 0x<hex> token to 0xADDR, so goldens are stable.  Every value the
-# language itself prints (integers, booleans, strings) is decimal or
-# plain text and can never match the 0x pattern.  All pointer-printing
+# language itself prints (integers, booleans, strings, reals) is
+# decimal, exponent or plain text and can never match the 0x pattern.  All pointer-printing
 # formats in the sources carry an explicit 0x or use %p - verified
 # against the code before this rule was chosen.
 
@@ -67,6 +67,7 @@ SUITES=(
 "BraceTest||0"
 "InstanceTest||0"
 "InstanceDeathTest||0"
+"FloatTest||0"
 )
 
 # 1984-era scratch programs - in tests/ but not part of the gate

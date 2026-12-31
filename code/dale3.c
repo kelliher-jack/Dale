@@ -107,8 +107,11 @@ OBJPTR list[];
         list[(*idx)++]=add(table,id);
       return(TRUE);
     }
-    else if(number(&num)) {
-      list[(*idx)++]=MkNum(num);
+    else if((i=number(&num))) {
+      /* 1: integer literal -> MkNum.  2: real literal (manual
+         2.A.20) -> MkFloat, the value in lexreal */
+      if(i==2) list[(*idx)++]=MkFloat(lexreal);
+      else     list[(*idx)++]=MkNum(num);
       return(TRUE);
     }
     else if(block(&ptr,searchptr,offset)) {

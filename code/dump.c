@@ -202,6 +202,12 @@ static void printexpr(OBJPTR *ptr, int space)
             printf(DALE_LONGEST_FMT, (DALE_LONGEST)((OBJPTR *)ptr[i])[0]);
             putchar(EOL);
         }
+        else if (cptr == (OBJPTR *)dREAL) {
+            tab(space + 2);
+            fputs("REAL ", stdout);
+            realprint(RealVal((OBJPTR *)ptr[i]));
+            putchar(EOL);
+        }
         else if (cptr == (OBJPTR *)dLABEL)
             printspec("LABEL", (OBJPTR *)ptr[i], space + 2);
         else if (cptr == (OBJPTR *)dGOTO)

@@ -245,6 +245,16 @@ typedef DALE_DOUBLE_TYPEDEF DALE_DOUBLE;
 #endif
 typedef DALE_REAL_TYPEDEF DALE_REAL;
 
+/* DALE_REAL_FMT - the printf format that prints a DALE_REAL (manual
+   2.A.20).  %g shows up to six significant digits and trims trailing
+   zeros - the 1984-flavored choice; it serves float and double
+   alike, so only a target with no %g-style format needs to override
+   it.  Whole-number reals still show a point: realprint() (daleprm.c)
+   appends ".0" when %g produced neither a point nor an exponent. */
+#ifndef DALE_REAL_FMT
+#  define DALE_REAL_FMT "%g"
+#endif
+
 /* ---- width of a family member, in bits ----------------------------- */
 /* A C constant expression: usable in code (the sys width primitives
    report these to Dale programs), NOT usable in #if -- which is why

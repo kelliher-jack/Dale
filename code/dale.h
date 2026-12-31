@@ -68,6 +68,13 @@ typedef char *OBJPTR;
   /* size in bytes of a pointer (machine dependent) */
 #define POINTERSIZE sizeof(OBJPTR)
 
+  /* payload slots a DALE_REAL occupies in a value object (manual
+     2.A.20): one where the real is pointer-wide (an LP64 double),
+     two on 32-bit-pointer machines.  Real value objects are created
+     with DALE_REAL_SLOTS*POINTERSIZE payload bytes (make.c,
+     daleprm.c) */
+#define DALE_REAL_SLOTS ((sizeof(DALE_REAL)+POINTERSIZE-1)/POINTERSIZE)
+
 extern OBJPTR *currentclass;
 extern OBJPTR *currentmsg;
 extern OBJPTR *currentobject; /* current object in the eval print loop */
@@ -77,7 +84,8 @@ extern int  domain;
 extern char *dCLASS,*dMETHODS,*dSTRING,*dRETURN,*dLABEL,*dPARAMETER,
             *dFUNCTION,*dCODE,*dBLOCK,*dASIGN,*dSELF,*dGOTO,*dPRIM,
             *dDALE,*dVARIABLES,*dMSG,*dEXPR,*dINTEGER,*dBOOLEAN,*dVAR,
-            *dSYMBOL,*dINSTANCE,*dEXPRLIST,*dADDR,*dARRAY,*dBYTES;
+            *dSYMBOL,*dINSTANCE,*dEXPRLIST,*dADDR,*dARRAY,*dBYTES,
+            *dREAL;
 
 extern OBJPTR iincr(),ilprint(),slprint();
 extern OBJPTR (*procedure[])();
@@ -175,6 +183,12 @@ extern OBJPTR MkVar();
 extern OBJPTR blockvar();
 extern OBJPTR MkString();
 extern OBJPTR MkCall();
+extern OBJPTR MkFloat();       /* real literal object, permanent (make.c) */
+extern OBJPTR MkTmpFloat();    /* real value object, counted (make.c) */
+extern DALE_REAL RealVal();    /* read a value object's real (make.c) */
+extern void SetRealVal();      /* write a value object's real (make.c) */
+extern void realprint();       /* the DALE_REAL_FMT printer (daleprm.c) */
+extern DALE_REAL lexreal;      /* number()'s real-literal value (lex.c) */
 
 extern OBJPTR NewInstance();
 extern OBJPTR GetClass();

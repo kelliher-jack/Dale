@@ -10,6 +10,53 @@ extern void dump(OBJPTR table[]);
    through (int) casts -- is gone; extraction is a single cast to
    the widest type.  manual 2.A.15. */
 
+/* ---- reals (manual 2.A.20) ------------------------------------------
+   Real values live in DALE_REAL_SLOTS payload slots (make.c
+   RealVal/SetRealVal move them in and out).  The arithmetic
+   primitives below are polymorphic on the stamps: either operand a
+   real makes the operation real (the other side is promoted,
+   C-like), while two integers keep today's machine-width integer
+   behavior exactly.  % stays integer-only. */
+
+/* realbin - TRUE when either operand of a binary primitive is a
+   real: the operation runs in DALE_REAL and returns a real */
+int realbin(self,anInteger)
+OBJPTR *self,*anInteger;
+{
+  if(ClassSymbol(self)==dREAL) return(TRUE);
+  if(ClassSymbol(anInteger)==dREAL) return(TRUE);
+  return(FALSE);
+}
+
+/* realarg - one operand as a DALE_REAL: a real object's own value,
+   or a machine-width integer promoted (C-like, manual 2.A.20) */
+DALE_REAL realarg(o)
+OBJPTR *o;
+{
+  if(ClassSymbol(o)==dREAL) return(RealVal(o));
+  return((DALE_REAL)(DALE_LONGEST)o[0]);
+}
+
+/* realprint - a real to stdout in DALE_REAL_FMT (%g: six significant
+   digits, trailing zeros trimmed, exponent form for large or small
+   magnitudes).  A whole-number real must still look real - %g prints
+   4.0 as "4" - so ".0" is appended when %g produced neither a point
+   nor an exponent; inf and nan (no leading digit or minus) pass
+   through untouched. */
+void realprint(r)
+DALE_REAL r;
+{
+  char buf[48];
+  int i;
+  sprintf(buf,DALE_REAL_FMT,(double)r);
+  for(i=0;buf[i];i++)
+    if((buf[i]=='.')||(buf[i]=='e')||(buf[i]=='E')) break;
+  if((buf[i]=='\0')
+     && (((buf[0]>='0')&&(buf[0]<='9'))||(buf[0]=='-')))
+    strcpy(&buf[i],".0");
+  fputs(buf,stdout);
+}
+
 OBJPTR iadd(parameters)
         OBJPTR *parameters[];
 {
@@ -17,6 +64,11 @@ OBJPTR iadd(parameters)
 
         self = parameters[0];
         anInteger = parameters[1];
+        if(realbin(self,anInteger)) {          /* manual 2.A.20 */
+                ptr = NewObject(dREAL,DALE_REAL_SLOTS*POINTERSIZE);
+                SetRealVal(ptr,realarg(self)+realarg(anInteger));
+                return(ptr);
+        }
         ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] + (DALE_LONGEST)anInteger[0]);
         return(ptr);
@@ -29,6 +81,11 @@ OBJPTR isub(parameters)
 
         self = parameters[0];
         anInteger = parameters[1];
+        if(realbin(self,anInteger)) {          /* manual 2.A.20 */
+                ptr = NewObject(dREAL,DALE_REAL_SLOTS*POINTERSIZE);
+                SetRealVal(ptr,realarg(self)-realarg(anInteger));
+                return(ptr);
+        }
         ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] - (DALE_LONGEST)anInteger[0]);
         return(ptr);
@@ -41,6 +98,11 @@ OBJPTR imult(parameters)
 
         self = parameters[0];
         anInteger = parameters[1];
+        if(realbin(self,anInteger)) {          /* manual 2.A.20 */
+                ptr = NewObject(dREAL,DALE_REAL_SLOTS*POINTERSIZE);
+                SetRealVal(ptr,realarg(self)*realarg(anInteger));
+                return(ptr);
+        }
         ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] * (DALE_LONGEST)anInteger[0]);
         return(ptr);
@@ -53,6 +115,11 @@ OBJPTR idiv(parameters)
 
         self = parameters[0];
         anInteger = parameters[1];
+        if(realbin(self,anInteger)) {          /* manual 2.A.20 */
+                ptr = NewObject(dREAL,DALE_REAL_SLOTS*POINTERSIZE);
+                SetRealVal(ptr,realarg(self)/realarg(anInteger));
+                return(ptr);
+        }
         ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] / (DALE_LONGEST)anInteger[0]);
         return(ptr);
@@ -65,6 +132,10 @@ OBJPTR imod(parameters)
 
         self = parameters[0];
         anInteger = parameters[1];
+        if(realbin(self,anInteger)) {
+                error("% requires two integers (manual 2.A.20)");
+                return(MkTmpNum(0));
+        }
         ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] % (DALE_LONGEST)anInteger[0]);
         return(ptr);
@@ -77,6 +148,11 @@ OBJPTR iequ(parameters)
         BOOLEAN *ptr;
         self = parameters[0];
         anInteger = parameters[1];
+        if(realbin(self,anInteger)) {          /* manual 2.A.20 */
+                ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
+                ptr[0] = (BOOLEAN)(realarg(self) == realarg(anInteger));
+                return((OBJPTR)ptr);
+        }
         ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
         ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] == (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
@@ -89,6 +165,11 @@ OBJPTR inotequ(parameters)
         BOOLEAN *ptr;
         self = parameters[0];
         anInteger = parameters[1];
+        if(realbin(self,anInteger)) {          /* manual 2.A.20 */
+                ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
+                ptr[0] = (BOOLEAN)(realarg(self) != realarg(anInteger));
+                return((OBJPTR)ptr);
+        }
         ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
         ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] != (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
@@ -101,6 +182,11 @@ OBJPTR iless(parameters)
         BOOLEAN *ptr;
         self = parameters[0];
         anInteger = parameters[1];
+        if(realbin(self,anInteger)) {          /* manual 2.A.20 */
+                ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
+                ptr[0] = (BOOLEAN)(realarg(self) < realarg(anInteger));
+                return((OBJPTR)ptr);
+        }
         ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
         ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] < (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
@@ -113,6 +199,11 @@ OBJPTR ilessequ(parameters)
         BOOLEAN *ptr;
         self = parameters[0];
         anInteger = parameters[1];
+        if(realbin(self,anInteger)) {          /* manual 2.A.20 */
+                ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
+                ptr[0] = (BOOLEAN)(realarg(self) <= realarg(anInteger));
+                return((OBJPTR)ptr);
+        }
         ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
         ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] <= (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
@@ -125,6 +216,11 @@ OBJPTR igreater(parameters)
         BOOLEAN *ptr;
         self = parameters[0];
         anInteger = parameters[1];
+        if(realbin(self,anInteger)) {          /* manual 2.A.20 */
+                ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
+                ptr[0] = (BOOLEAN)(realarg(self) > realarg(anInteger));
+                return((OBJPTR)ptr);
+        }
         ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
         ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] > (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
@@ -137,6 +233,11 @@ OBJPTR inotless(parameters)
         BOOLEAN *ptr;
         self = parameters[0];
         anInteger = parameters[1];
+        if(realbin(self,anInteger)) {          /* manual 2.A.20 */
+                ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
+                ptr[0] = (BOOLEAN)(realarg(self) >= realarg(anInteger));
+                return((OBJPTR)ptr);
+        }
         ptr = (BOOLEAN *)NewObject(dBOOLEAN,POINTERSIZE);
         ptr[0] = (BOOLEAN)((DALE_LONGEST)self[0] >= (DALE_LONGEST)anInteger[0]);
         return((OBJPTR)ptr);
@@ -149,6 +250,11 @@ OBJPTR iincr(parameters)
         OBJPTR *self;
 
         self = parameters[0];
+        if(ClassSymbol(self)==dREAL) {          /* manual 2.A.20 */
+                ptr = NewObject(dREAL,DALE_REAL_SLOTS*POINTERSIZE);
+                SetRealVal(ptr,RealVal(self)+1.0);
+                return(ptr);
+        }
         ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] + 1);
         return(ptr);
@@ -161,6 +267,11 @@ OBJPTR idecr(parameters)
         OBJPTR *self;
 
         self = parameters[0];
+        if(ClassSymbol(self)==dREAL) {          /* manual 2.A.20 */
+                ptr = NewObject(dREAL,DALE_REAL_SLOTS*POINTERSIZE);
+                SetRealVal(ptr,RealVal(self)-1.0);
+                return(ptr);
+        }
         ptr = NewObject(dINTEGER,POINTERSIZE);
         ptr[0] = (OBJPTR)((DALE_LONGEST)self[0] - 1);
         return(ptr);
@@ -172,6 +283,11 @@ OBJPTR iprint(parameters)
         OBJPTR *self;
 
         self = parameters[0];
+        if(ClassSymbol(self)==dREAL) {          /* manual 2.A.20 */
+                realprint(RealVal(self));
+                fflush(stdout);
+                return(parameters[0]);
+        }
         printf(DALE_LONGEST_FMT,(DALE_LONGEST)self[0]);
         fflush(stdout);
         return(parameters[0]);
@@ -183,6 +299,12 @@ OBJPTR ilprint(parameters)
         OBJPTR *self;
 
         self = parameters[0];
+        if(ClassSymbol(self)==dREAL) {          /* manual 2.A.20 */
+                realprint(RealVal(self));
+                putchar(EOL);
+                fflush(stdout);
+                return(parameters[0]);
+        }
         printf(DALE_LONGEST_FMT,(DALE_LONGEST)self[0]);
         putchar(EOL);
         fflush(stdout);
@@ -223,6 +345,8 @@ OBJPTR oprint(parameters)
                 printf("%s",(char *)self);
         else if(class == dINTEGER)
                 printf(DALE_LONGEST_FMT,(DALE_LONGEST)self[0]);
+        else if(class == dREAL)
+                realprint(RealVal(self));
         else if(class == dBOOLEAN)
                 printf("%s",*((BOOLEAN*)self) ? "TRUE" : "FALSE");
         else

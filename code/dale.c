@@ -38,7 +38,7 @@
   char *dCLASS,*dMETHODS,*dSTRING,*dFUNCTION,*dBLOCK,*dCODE,*dDALE;
   char *dVARIABLES,*dMSG,*dEXPR,*dRETURN,*dASIGN,*dINTEGER,*dSELF;
   char *dLABEL,*dGOTO,*dVAR,*dPARAMETER,*dPRIM,*dSYMBOL,*dINSTANCE;
-  char *dEXPRLIST,*dBOOLEAN,*dADDR,*dARRAY,*dBYTES;
+  char *dEXPRLIST,*dBOOLEAN,*dADDR,*dARRAY,*dBYTES,*dREAL;
 
   OBJPTR iadd(),isub(),imult(),idiv(),imod(),iequ(),inotequ(),iless();
   OBJPTR ilessequ(),igreater(),inotless(),iincr(),idecr(),iprint();
@@ -152,6 +152,12 @@ main(argc,argv)
      "class bytes" declarations (basedefs.d) fill these same buckets */
   dARRAY=add(table,"array");
   dBYTES=add(table,"bytes");
+  /* the real-number class (manual 2.A.20): stamped on the objects
+     MkFloat/MkTmpFloat build and on what the polymorphic arithmetic
+     primitives return; the class definition arrives when a program's
+     own "class real" declaration (FloatTest.d) fills this same
+     bucket */
+  dREAL=add(table,"real");
 
   inp=inp2=NULL;
   currentobject=NULL;

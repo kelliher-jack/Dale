@@ -149,8 +149,9 @@ What it does well:
   language, and a C-like Dale needs that operator vocabulary for bitwise and
   shift work.
 - **FFI scaffolding**: external/internal method markers and the
-  `primitive call N` mechanism — a fixed 36-entry C function table
-  (procedure[] in dale.c). The shape of a real FFI, currently hardwired.
+  `primitive call N` mechanism — a fixed 50-entry C function table
+  (procedure[] in dale.c, indices 0-49). The shape of a real FFI,
+  currently hardwired.
 - **A machine architecture profile** (dalearch.h, Nov 2026): the
   fixed-width family selected per machine class by K&R-safe #ifdef
   ladders, DALE_LONGEST as the address-word integer, runtime width
@@ -168,7 +169,9 @@ What it does well:
 |---|---|---|
 | G1 interpreted + compiled | Tree-walking interpreter only; the "AST" is built from the same stamped objects the runtime uses | No typed IR, no backend — and codegen needs static type and layout information that does not exist yet |
 | G2 environment | Batch main(); statement-at-a-time REPL inside parse() | One global symbol table and global parser state — not reentrant, no modules, no dependency graph, no daemon to host background work |
-| G3 C-like systems language | C-ish syntax heritage, _address, external markers, #dipthong; machine-width integers, the dalearch.h fixed-width profile with runtime width introspection, and bitwise/shift operators (Nov 2026); instance variables on user classes (Dec 2026, 2.A.3) | Static types, typed fixed-width classes (int8/16/32/64 as stamped types), records, layout control, real FFI, freestanding mode |
+| G3 C-like systems language | C-ish syntax heritage, _address, external markers, #dipthong; machine-width integers, the dalearch.h fixed-width profile with runtime width introspection, and bitwise/shift operators (Nov 2026); instance variables on user classes (Dec 2026, 2.A.3); real-number
+   literals and arithmetic with C-like mixed promotion (Dec 2026,
+   2.A.20) | Static types, typed fixed-width classes (int8/16/32/64 as stamped types), records, layout control, real FFI, freestanding mode |
 | G4 strictness dial | Reference-counted lifetimes (2.A.17): statement-end temporaries, frame-close locals, escaping values owned by slots; arrays/bytes with slot ownership (2.A.18); the safe/dangerous raw-access dial (2.A.18) | No free primitive, no collector (cycles), no arena, no ownership analysis — and no module boundary to attach a strictness attribute to |
 | G5 AI structure selection | Classes, single inheritance, dynamic send — the name is the intent | No protocols/abstract types with hidden representation, no contracts or cost models, no collection library, no usage profiling, no selection machinery, no agent integration point |
 
@@ -302,7 +305,7 @@ evaluator; known correctness issues must not be carried forward.
    stderr. The `sys free:` primitive remains open (in a counted world a
    free is a release; reference cycles are the real reason to want it).
 6. run_tests.sh — DONE Dec 2026: the automated gate, at the repo root.
-   Clean build, then all maintained suites (19 as of the 2.A.3 change)
+   Clean build, then all maintained suites (20 as of the 2.A.20 change)
    run and diffed against
    golden output in tests/expected/ (created by the same script's
    --update mode), with exit codes checked: the SafeViolate trio must
@@ -564,9 +567,15 @@ Open design questions:
 
 ## 8. Immediate next steps (PR-sized, in order)
 
-1. Floats — real-number literals and arithmetic on the DALE_REAL family
-   member dalearch.h already defines (to be documented as manual 2.A.20);
-   the natural language-surface step after machine-width integers.
+1. Floats — DONE Dec 2026 (manual 2.A.20): real literals
+   (digits '.' digits with an optional e-exponent; the fraction
+   point is required, so '.' keeps its terminator job everywhere
+   else), stamp-polymorphic arithmetic with C-like mixed promotion
+   (integer/integer results unchanged; % integer-only, a real
+   operand is an error), %g printing with the point forced on
+   whole reals, DALE_REAL_SLOTS union storage. Gate 20/20
+   (FloatTest added; the startup "real" stamp shifted every dump
+   census by +2 — DumpTest's golden regenerated and reviewed).
 2. `sys free:` — the remaining half of Phase 0 item 5 (the census half
    landed with 2.A.3, Dec 2026); FreeInstance is already there, and in a
    counted world a free is a release.

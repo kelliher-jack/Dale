@@ -30,8 +30,9 @@
   designed and implemented by Jack S. Kelliher in 1984.  It was
   written in K&R C for 16-bit Unix systems of the era.  The language
   supports classes, instances, methods, message passing, inheritance
-  (single superclass), blocks (closures), integer and boolean
-  primitive types, string literals, variables, labels and gotos,
+  (single superclass), blocks (closures), integer, boolean and real
+  primitive types (reals since Dec 2026 - manual 2.A.20), string
+  literals, variables, labels and gotos,
   and a primitive call mechanism that bridges Dale code to C
   functions compiled into the interpreter.
 
@@ -366,7 +367,37 @@
             bits at anInteger; answers aByte)
      43     count (number of bytes)
 
-  1.3.10  Internal Types
+  1.3.10  real
+
+  Stores a single DALE_REAL value - the interpreter's preferred
+  real from the machine architecture profile (double on this
+  port; see 2.A.15 and 2.A.20).  The "real" stamp is interned at
+  interpreter startup; the class DEFINITION is declared in Dale
+  source like the basedefs.d classes (tests/FloatTest.d carries
+  it - basedefs.d does not yet).  Primitives (the same indices as
+  integer, polymorphic on the stamps - see 2.A.20):
+
+     0      + (addition)
+     1      - (subtraction)
+     2      * (multiplication)
+     3      / (real division - IEEE arithmetic, 1.0 / 0.0 is inf)
+     5      == (equality)
+     6      != (inequality)
+     7      <  (less than)
+     8      <= (less or equal)
+     9      >  (greater than)
+     10     >= (greater or equal)
+     11     ++ (increment by 1.0 - returns a new value; evaluator
+            writes it back to the receiving variable, see 2.A.1)
+     12     -- (decrement by 1.0 - same write-back)
+     13     print (print real without newline - %g form, 2.A.20)
+     14     lprint (print real with newline)
+
+  Either operand real makes these real (the integer side is
+  promoted, C-like); two integers stay integer.  % and the
+  bitwise/shift set (22-27) are integer-only.
+
+  1.3.11  Internal Types
 
   The interpreter uses several internal "classes" that are not
   directly accessible to Dale programmers but appear in the object
@@ -1232,6 +1263,110 @@
   nine individual suites unchanged.
 
 
+  2.A.20  Real Numbers: Literals, Arithmetic, Mixed Promotion
+  (IMPLEMENTED Dec 2026)
+
+  Dale's real numbers are DALE_REAL - the interpreter's preferred
+  real from the machine architecture profile (dalearch.h, 2.A.15):
+  double on this port.  sys floatbits and sys doublebits (1.3.7)
+  report the two C family members; DALE_REAL is the double here.
+
+  LITERALS.  A real literal is
+
+      digits '.' digits [ e|E [+|-] digits ]
+
+  The fraction point is required, and digits are required on both
+  sides of it: 1e3 is not a real (it lexes as the integer 1 then
+  the identifier e3), and .5 must be written 0.5.  A leading sign
+  works as for integer literals.  Examples:
+
+      3.14    4.0    -2.5    1.5e3    2.5e-2    1000000.0
+
+  The point keeps its 1984 job everywhere else: the lexer looks
+  one character ahead, and a '.' NOT followed by a digit still
+  terminates declarations and statements - so 3. is the integer
+  3 plus the terminator, and no 1984 program's text changes
+  meaning.  Hex literals (0x...) never continue into a fraction.
+  The integer part accumulates at machine width exactly as an
+  integer literal (it wraps beyond the widest integer, 2.A.15);
+  fraction and exponent accumulate in DALE_REAL.  Exponents
+  saturate at +-4000 - past that the IEEE double answer is
+  infinity or zero anyway.
+
+  THE CLASS.  class real is declared in Dale source like class
+  integer (1.3.10): one primitive slot, aReal _real, and the same
+  primitive numbers as integer for + - * / == != < <= > >= ++ --
+  print lprint (calls 0-14, 1.3.1).  The "real" stamp is interned
+  at interpreter startup (dale.c, after "array" and "bytes"), so
+  the symbol bucket exists before any declaration fills it.
+  tests/FloatTest.d carries the definition - basedefs.d does not
+  yet; move it there when a second suite needs reals (regenerate
+  the affected dump goldens then).
+
+  ARITHMETIC AND MIXED PROMOTION.  The arithmetic primitives are
+  polymorphic on the stamps (daleprm.c):
+
+     real op real        real
+     real op integer     real (the integer operand is promoted,
+                         C-like)
+     integer op real     real
+     integer op integer  machine-width integer, exactly as
+                         before (7 / 2 is still 3)
+
+  Comparisons with a real on either side compare in DALE_REAL
+  and answer a boolean: 5 == 5.0 is TRUE.  ++ and -- on a real
+  add or subtract 1.0 and follow the same evaluator write-back
+  as the integer forms (2.A.1).  % is integer-only: a real on
+  either side is the error "% requires two integers" - the 1984
+  alternative was silent garbage (the real's bits read as an
+  integer).  The bitwise and shift set (2.A.16) is integer-only
+  too.  Division by a real zero does not trap - it follows IEEE
+  arithmetic (1.0 / 0.0 is inf), unlike integer division by
+  zero, which still faults the process.
+
+  PRINTING.  Reals print in DALE_REAL_FMT ("%g"): up to six
+  significant digits, trailing zeros trimmed, exponent form for
+  large or small magnitudes.  A whole-number real always shows
+  its point - %g prints 4.0 as "4", so realprint() appends ".0"
+  when the %g output has neither a point nor an exponent:
+
+      3.14 print;        3.14
+      4.0 print;         4.0
+      1.5e3 print;       1500.0
+      1000000.0 print;   1e+06
+      0.1 + 0.2 print;   0.3        (six significant digits)
+
+  lprint is the same plus a newline; oprint (call 17) prints
+  reals the same way.  inf and nan print as the C library spells
+  them (inf, -inf, nan).
+
+  REPRESENTATION.  A real value rides in DALE_REAL_SLOTS payload
+  slots of its object (dale.h) - one where the real is pointer-
+  wide (the LP64 double), two on 32-bit-pointer machines - moved
+  in and out by RealVal/SetRealVal (make.c) through a union, one
+  slot at a time: the bits never masquerade as a pointer, and no
+  endianness or width is assumed beyond the slot count.  Real
+  value objects are raw-value classes: memrelease()'s dying-
+  container walk (2.A.3, 2.A.17) does not walk them, like
+  integer, boolean, bytes and address - walking a real would
+  read its value bits as a pointer.  MkFloat builds the
+  permanent parser literals; MkTmpFloat builds counted run-time
+  results (the MkNum/MkTmpNum split, 2.A.17).  dump() prints a
+  real literal as REAL 3.14 (2.A.13), and the census histogram
+  (2.A.3) counts reals per class like any other.  Adding the
+  startup "real" stamp costs one _symbol bucket and one
+  interned name string per program: every symbol-table dump's
+  census totals shift by two (the DumpTest golden was
+  regenerated accordingly; the registry-vs-MemLive cross-check
+  is unchanged).
+
+  Verified by tests/FloatTest.d (23/23): literal forms, print
+  formats, real arithmetic, mixed promotion from both receiver
+  sides, integer division unchanged, mixed comparisons, ++/--,
+  real local variables, and a real held in an instance variable
+  (2.A.3).  Full gate 20/20.
+
+
   2.B  Improvement Opportunities
   -------------------------------
 
@@ -1358,12 +1493,16 @@
   expects a particular token.
 
   Key functions:
-     number(val)    - parse an integer literal (supports +/- signs,
-                      octal prefix 0, and hex prefix 0x).  Returns
-                      the value in val[0] at machine width
-                      (DALE_LONGEST since Nov 2026 - see 2.A.15;
-                      it was an int, the literal half of the old
-                      32-bit truncation).
+     number(val)    - parse a number literal (supports +/- signs,
+                      octal prefix 0, and hex prefix 0x).  Integer:
+                      returns 1, the value in val[0] at machine
+                      width (DALE_LONGEST since Nov 2026 - see
+                      2.A.15; it was an int, the literal half of
+                      the old 32-bit truncation).  Real (manual
+                      2.A.20): digits '.' digits with an optional
+                      e-exponent - returns 2, the value in the
+                      lexreal global and the integer part in
+                      val[0].
      identifier(id) - parse an identifier (letters, digits, hyphens,
                       underscores; must start with a letter or
                       underscore).  Checks the reserved-word list
@@ -1557,7 +1696,13 @@
 
   daleprm.c implements the C functions that back Dale's "primitive
   call N" declarations.  Each function receives a parameter array
-  where parameters[0] is always "self".
+  where parameters[0] is always "self".  Since 2.A.20 the
+  arithmetic and comparison calls (0-14) are stamp-polymorphic:
+  a real on either side runs the operation in DALE_REAL and
+  answers a real (an integer operand is promoted, C-like); two
+  integers keep machine-width integer behavior.  % (call 4)
+  requires two integers - a real operand is the error "% requires
+  two integers".
 
   The procedure[] array in dale.c maps indices to functions:
 
@@ -1575,11 +1720,12 @@
      10     inotless     greater-or-equal (returns boolean)
      11     iincr        increment (returns new integer)
      12     idecr        decrement (returns new integer)
-     13     iprint       print integer (no newline)
-     14     ilprint      print integer (with newline)
+     13     iprint       print integer or real (no newline; 2.A.20)
+     14     ilprint      print integer or real (with newline; 2.A.20)
      15     bprint       print boolean ("TRUE"/"FALSE")
      16     slprint      print string (with newline)
-     17     oprint       polymorphic print (dispatches on class)
+     17     oprint       polymorphic print (string, integer, real,
+                        boolean; else [address]; 2.A.20)
      18     assign       assignment to a variable address
      19     sysdump      dump the symbol table (immediately)
      20     new          create a new instance of a class

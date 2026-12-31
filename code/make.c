@@ -153,6 +153,54 @@ DALE_LONGEST num;   /* machine-width value in a COUNTED run-time object
   return((OBJPTR)ptr);
 }
 
+/* ---- reals (manual 2.A.20) -------------------------------------------
+   A DALE_REAL rides in a value object's payload slots, DALE_REAL_SLOTS
+   of them (one where the real is pointer-wide, two on 32-bit-pointer
+   machines; the New* payload size is DALE_REAL_SLOTS*POINTERSIZE
+   bytes).  The moves below copy slot by slot through a union, so they
+   assume nothing beyond the slot count - not endianness, not width -
+   and the bits never masquerade as a pointer. */
+
+DALE_REAL RealVal(o)
+OBJPTR *o;
+{
+  union { OBJPTR slot[DALE_REAL_SLOTS]; DALE_REAL r; } u;
+  int i;
+  for(i=0;i<DALE_REAL_SLOTS;i++) u.slot[i]=o[i];
+  return(u.r);
+}
+
+void SetRealVal(o,r)
+OBJPTR *o;
+DALE_REAL r;
+{
+  union { OBJPTR slot[DALE_REAL_SLOTS]; DALE_REAL r; } u;
+  int i;
+  u.r=r;
+  for(i=0;i<DALE_REAL_SLOTS;i++) o[i]=u.slot[i];
+}
+
+OBJPTR MkFloat(r)
+DALE_REAL r;   /* the interpreter's preferred real (dalearch.h, manual 2.A.20) */
+{
+    OBJPTR *ptr;
+  ptr=NewInstance(dREAL,DALE_REAL_SLOTS*POINTERSIZE);
+  SetRealVal(ptr,r);
+  return(ptr);
+}
+
+OBJPTR MkTmpFloat(r)
+DALE_REAL r;   /* a real value in a COUNTED run-time object (manual
+                  2.A.20) - unlike MkFloat, which builds the permanent
+                  literal objects the parser stores in the expression
+                  tree */
+{
+    OBJPTR *ptr;
+  ptr=(OBJPTR *)NewObject(dREAL,DALE_REAL_SLOTS*POINTERSIZE);
+  SetRealVal(ptr,r);
+  return((OBJPTR)ptr);
+}
+
 OBJPTR MkLabel(id,class,exprnum)
 char *id;
 OBJPTR *class,exprnum;

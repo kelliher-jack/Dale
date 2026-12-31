@@ -143,9 +143,12 @@ void memrelease(o)
        sized to its class's variable list, and each slot owns the
        value bound into it (assign, the ++/-- write-back), exactly as
        a variable slot or an array slot owns its value.  Raw-value
-       classes are never walked: an integer's, boolean's, address
-       wrapper's or byte buffer's payload is the value itself, not
-       object pointers, and memrelease of a non-pointer would fault.
+       classes are never walked: an integer's, real's, boolean's,
+       address wrapper's or byte buffer's payload is the value
+       itself, not object pointers, and memrelease of a non-pointer
+       would fault.  A real's payload is the DALE_REAL's own bits
+       (manual 2.A.20) - on LP64 the same width as one slot, but
+       never a pointer.
        (Strings and class definitions cannot reach this path - parser
        objects are permanent, turned away at the mh_perm check above -
        but they stay on the exclusion list as defense.)  Reference
@@ -157,8 +160,9 @@ void memrelease(o)
         DALE_LONGEST i,n;
         cs = ClassSymbol((OBJPTR)o);
         if(cs == dARRAY
-           || (cs != dINTEGER && cs != dBOOLEAN && cs != dBYTES
-               && cs != dSTRING && cs != dADDR && cs != dCLASS)) {
+           || (cs != dINTEGER && cs != dREAL && cs != dBOOLEAN
+               && cs != dBYTES && cs != dSTRING && cs != dADDR
+               && cs != dCLASS)) {
             slots = o;
             n = (DALE_LONGEST)((h->mh_size - MEMHDRSZ - POINTERSIZE)
                                / POINTERSIZE);
