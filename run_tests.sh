@@ -68,6 +68,7 @@ SUITES=(
 "InstanceTest||0"
 "InstanceDeathTest||0"
 "FloatTest||0"
+"CStyleTest||0"
 )
 
 # 1984-era scratch programs - in tests/ but not part of the gate

@@ -261,6 +261,10 @@ static int doinclude()
         kill();
         return(TRUE);
       }
+    /* the desugarer applies to included files too (manual 2.A.21):
+       same pass, same rules, spliced in at this point.  dsOpen
+       returns f unchanged unless the file carries a construct. */
+    f = dsOpen(f);
     /* suspend the current include file (the main file is never
        suspended; it stays in inp) */
     if(inp2 != NULL)

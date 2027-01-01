@@ -180,6 +180,7 @@ main(argc,argv)
     if(strcmp(s,"-L")==0)         { OptionL=TRUE;  continue; }
     if(strcmp(s,"-safe")==0)      { MemSafe=TRUE;  continue; }
     if(strcmp(s,"-census")==0)    { CensusFlag=TRUE; continue; }
+    if(strcmp(s,"-nodesugar")==0) { DesugarOn=FALSE; continue; }
     /* normalize(s,"D"); */
     strcpy(t,s);
     /* record the source file's directory for #include resolution */
@@ -193,6 +194,13 @@ main(argc,argv)
       fprintf(stdout,"  can't open file %s\n",s);
       exit(1);
     }
+    /* the desugarer (manual 2.A.21): statement-position C-style
+       if/while/for rewritten into base-Dale text before the pipeline
+       sees it.  dsOpen returns this same stream, rewound and
+       byte-identical, unless the file actually carries a construct -
+       so every banner, include path and pre-existing golden is
+       untouched.  -nodesugar (above) keeps a file raw. */
+    inp = dsOpen(inp);
     s[find(s,100,'.')]=0;
     normalize(s,"IMM");
 /*      if ((outp=fopen(s,"w"))==NULL) {

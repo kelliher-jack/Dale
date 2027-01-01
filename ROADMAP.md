@@ -119,6 +119,24 @@ suites (new tests/InstanceTest.d 14/14 and
 tests/InstanceDeathTest.d 8/8; SimpleTest's last known-issue
 diagnostics are gone — its golden is clean).
 
+**v1.5 note (Jan 2027):** the C-style control-flow desugarer landed
+(manual 2.A.21, Phase 1 item 9 first slice) — a new code/desugar.c
+(~840 lines) runs at the fopen of every source file and #include,
+whole-file, ahead of preproc.c/lex.c: statement-position
+if / if-else / else-if chains / while / for rewrite into
+base-Dale text ((c) ifTrue:, a fresh-boolean wrapper block for
+else, ($ c; $) whileTrue:, a spliced init/loop/increment for for),
+C89 for-scoping, standalone `=` meaning `<-` inside constructs
+(compound operators excluded), validate-then-commit rollback so
+malformed constructs pass through for the parser to report, and
+UTF-8 handled as identifier bytes so the signed-char ctype macros
+never see it (the sigma slice's seam).  Parser, evaluator and
+dump untouched; a file without constructs keeps its original
+stream, so all 20 pre-existing goldens stayed byte-stable when
+CStyleTest (24/24, three parity MATCHes against literal base
+forms) joined the gate at 21/21.  The Σ/Π quantifier notation is
+the item's second slice, on the same machinery.
+
 Sizes (v1.1): eval.c 517, daleprm.c 491, dale3.c 418, preproc.c 334,
 ctype.c 266, dalearch.h 254, dump.c 246, make.c 233, dale.c 195, dale2.c 194,
 dale1.c 183, dale.h 180, dale4.c 146, lex.c 122, hash.c 109, xtdio.c 107,
@@ -305,7 +323,7 @@ evaluator; known correctness issues must not be carried forward.
    stderr. The `sys free:` primitive remains open (in a counted world a
    free is a release; reference cycles are the real reason to want it).
 6. run_tests.sh — DONE Dec 2026: the automated gate, at the repo root.
-   Clean build, then all maintained suites (20 as of the 2.A.20 change)
+   Clean build, then all maintained suites (21 as of the 2.A.21 change)
    run and diffed against
    golden output in tests/expected/ (created by the same script's
    --update mode), with exit codes checked: the SafeViolate trio must
@@ -360,7 +378,29 @@ core everything else compiles.
    registry.
 8. Freestanding runtime core (dalemin): the primitives and object machinery
    with no stdio dependency, for -ffreestanding targets.
-9. C-style control-flow surface syntax via a source desugarer — a new
+9. C-style control-flow surface syntax via a source desugarer —
+   FIRST SLICE DONE Jan 2027 (manual 2.A.21, CStyleTest 24/24,
+   gate 21/21): if / if-else / else-if chains / while / for are
+   implemented in code/desugar.c exactly as sketched below, with
+   two refinements the review called for and three it discovered:
+   else-if arms emit as `__cN ifFalse: ($ <recursively desugared
+   inner if>; $)` (a bare chain as the ifFalse: argument would be
+   swallowed as an n-ary keyword send, 2.A.4); the desugarer
+   supplies the statement `;` a C writer omits — every statement
+   needs its terminator, even the last one in a block
+   (sexpression, dale3.c), so `if (c) {a} nextstmt;` and a
+   construct ending a block both parse; the `=`→`<-` rule applies
+   to C-style bodies as well as for-headers (a C-style body
+   written with `=` must not half-parse), never touching
+   `==`/`!=`/`<=`/`>=` by neighbor check; a tight `($` right
+   after a construct's `(` fails validation — that statement is
+   1984 text and passes through; and the word scanner treats
+   bytes ≥ 0x80 as identifier characters, so UTF-8 source never
+   reaches the signed-char ctype macros (the sigma slice's seam).
+   The remaining half of this item — the Σ/Π quantifier notation
+   — is the second slice, on the same machinery.
+
+   The design as reviewed (Dec 2026), kept as the record: a new
    code/desugar.c rewrites statement-position `if`/`while`/`for` into
    canonical base-Dale text ahead of preproc.c/lex.c; the parser,
    evaluator, and dump are untouched. It is a whole-file pass hooked at
@@ -636,12 +676,14 @@ Open design questions:
    whole reals, DALE_REAL_SLOTS union storage. Gate 20/20
    (FloatTest added; the startup "real" stamp shifted every dump
    census by +2 — DumpTest's golden regenerated and reviewed).
-2. C-style control-flow surface syntax (if/while/for, then Σ/Π) — the
-   NEXT implementation item (designer's call, Dec 2026; Phase 1 item 9):
-   the source desugarer, with its transform table and ground rules
-   verified against the live interpreter in the Dec 2026 review. One
-   session for if/while/for; the Σ/Π quantifier notation is a second
-   session on the same machinery.
+2. C-style control-flow surface syntax — FIRST SLICE DONE Jan 2027
+   (manual 2.A.21, Phase 1 item 9): if / if-else / else-if / while /
+   for via the source desugarer (code/desugar.c at every fopen),
+   CStyleTest 24/24 with three parity MATCHes, gate 21/21, every
+   pre-existing golden byte-stable (the pass-through is structural).
+   REMAINING: the Σ/Π quantifier notation (Phase 1 item 9's second
+   slice) — `Σ(i; 1; n; i*i)` as an expression form on the same
+   desugarer machinery, the UTF-8 seam already in place.
 3. `sys free:` — the remaining half of Phase 0 item 5 (the census half
    landed with 2.A.3, Dec 2026); FreeInstance is already there, and in a
    counted world a free is a release.

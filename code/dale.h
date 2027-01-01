@@ -92,6 +92,9 @@ extern OBJPTR (*procedure[])();
 
 extern int OptionL;  /* command line options */
 extern int DumpFlag; /* TRUE => dump(table) after parse() (sys dumpend primitive or -dumptable option) */
+extern int DesugarOn; /* TRUE unless -nodesugar: the statement-position
+                         C-style if/while/for rewrite (manual 2.A.21,
+                         desugar.c) */
 
 extern OBJPTR table[tblsize];
 extern char dip1[dipsize];
@@ -189,6 +192,10 @@ extern DALE_REAL RealVal();    /* read a value object's real (make.c) */
 extern void SetRealVal();      /* write a value object's real (make.c) */
 extern void realprint();       /* the DALE_REAL_FMT printer (daleprm.c) */
 extern DALE_REAL lexreal;      /* number()'s real-literal value (lex.c) */
+extern FILE *dsOpen();         /* desugar.c: the source fopen hook that
+                                  swaps a stream for its rewritten form
+                                  only when the file carries C-style
+                                  control flow (manual 2.A.21) */
 
 extern OBJPTR NewInstance();
 extern OBJPTR GetClass();

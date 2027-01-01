@@ -32,9 +32,10 @@
   supports classes, instances, methods, message passing, inheritance
   (single superclass), blocks (closures), integer, boolean and real
   primitive types (reals since Dec 2026 - manual 2.A.20), string
-  literals, variables, labels and gotos,
-  and a primitive call mechanism that bridges Dale code to C
-  functions compiled into the interpreter.
+  literals, variables, labels and gotos, C-style if/while/for as
+  surface syntax desugared to the base forms (Jan 2027 - manual
+  2.A.21), and a primitive call mechanism that bridges Dale code
+  to C functions compiled into the interpreter.
 
   Integers are full machine width - 64 bits on a 64-bit host, 32
   on a 32-bit host - defined by a machine architecture profile
@@ -226,6 +227,34 @@
 
   C-style comments (/* ... */) are supported and stripped by the
   preprocessor.
+
+  1.2.10  C-Style Control Flow (if / while / for)
+
+  Statement-position if, while and for with parenthesized headers
+  and brace bodies are accepted surface syntax; a desugarer
+  (desugar.c, 2.A.21) rewrites them into canonical base-Dale before
+  the preprocessor and lexer see the file:
+
+      if (i < 5) { j = 10; }              (j = 10; becomes j <- 10;)
+
+      if (a < b) { "less" lprint; }
+      else if (a == b) { "equal" lprint; }
+      else { "more" lprint; }
+
+      while (i < n) { sum <- sum + i; i ++; }
+
+      for (i = 1; i <= 5; i = i + 1) { sum <- sum + i; }
+
+  Rules, briefly: the forms are statements only (if, while and for
+  are NOT reserved words - a method or variable named if still
+  parses); the condition is a Dale expression (no C && || !); an
+  else-if chain may be any depth; a for is C89 (the index is
+  pre-declared and leaks to the enclosing scope; an empty condition
+  means true; the increment runs after the body); inside a
+  construct's header and body a standalone = means assignment (==
+  != <= >= are never touched); and headers and bodies may span
+  lines.  -nodesugar turns the rewrite off for a file; -L echoes
+  the desugared text.  Details and the exact rewrite targets: 2.A.21.
 
 
   1.3  Built-in Classes and Primitives
@@ -1367,6 +1396,136 @@
   (2.A.3).  Full gate 20/20.
 
 
+  2.A.21  C-Style Control Flow: the Desugarer
+  (IMPLEMENTED Jan 2027 - first slice: if / while / for)
+
+  The C-style surface syntax of 1.2.10 is implemented as a
+  source-to-source pass, desugar.c, wired at every source fopen
+  (dale.c main and preproc.c doinclude - includes are desugared
+  too).  It runs whole-file, before preproc.c and lex.c, because
+  C-style headers and bodies run across lines and the 1984
+  preprocessor is strictly line-at-a-time.  dsOpen(f) reads the
+  file, rewrites it, and returns the stream to read instead: f
+  itself, rewound and byte-identical, when nothing changed, else a
+  tmpfile() carrying the rewritten text (the interpreter's own
+  fclose at EOF deletes it).  Banner lines, #include paths and
+  file-name echoes never change; stdin is not desugared (it cannot
+  be re-read).  -nodesugar keeps a file raw.
+
+  THE REWRITE TARGETS.  Every emitted form is 1984 Dale, so the
+  parser, evaluator and dump are untouched:
+
+     if (c) {a}
+        ->  (c) ifTrue: {a}
+        The condition is an expression, evaluated once, as the
+        receiver.  No temp, no wrapper.
+
+     if (c) {a} else {b}   (and else-if chains, any depth)
+        ->  ($ var __cN boolean.
+             __cN <- (c);
+             __cN ifTrue: {a};
+             __cN ifFalse: {b}
+           $)
+        The condition must be evaluated ONCE and drive both arms,
+        so it is parked in a fresh block-local boolean.  A chained
+        '(c) ifTrue: A ifFalse: B' cannot be the target: ifTrue:
+        answers its block's value, so ifFalse:'s receiver would not
+        be a boolean (verified against the evaluator).  An else-if
+        arm emits as __cN ifFalse: ($ <the recursively desugared
+        inner if>; $) - the arm must be a block, or ifFalse: would
+        swallow the inner (c) ifTrue: ... as an n-ary keyword send
+        (2.A.4).  The __cN names are reserved; N is a per-file
+        counter.
+
+     while (c) {b}
+        ->  ($ c; $) whileTrue: {b}
+        The receiver must be a condition BLOCK: whileTrue: keeps
+        it unevaluated and re-runs it every pass, so c's side
+        effects repeat per iteration, exactly as C's (2.A.5,
+        2.A.19).
+
+     for (i = 0; i < n; i = i + 1) {b}
+        ->  i <- 0;
+           ($ i < n; $) whileTrue: {
+              b
+              i <- i + 1;
+           };
+        Spliced in place: C89 scoping - the index is pre-declared
+        and leaks to the enclosing scope, as C's does; the
+        increment runs after the body and before the next test; an
+        empty init or increment is skipped; an empty condition is
+        C's true (1 < 2 - Dale has no true literal); the header's
+        and increment's standalone = is rewritten to <- (the
+        next rule), so both C-style and Dale-style headers work.
+
+  THE '=' RULE.  Inside a validated construct (its header parts
+  and its body) a standalone = means assignment and becomes <-.
+  Never the tail of ==, !=, <=, >= - the neighbor characters say
+  which - and never inside strings or comments.  Outside
+  constructs, text is byte-identical: a 1984 program cannot
+  contain a standalone = (it would not parse), so the rule changes
+  no existing behavior.  A bare = inside a CONDITION stays an
+  error on purpose: a C 'if (i = 3)' typo should be visible.
+
+  THE TRIGGER.  Statement position only, tracked by a forward
+  state machine: statement position holds at region start and
+  after ';', '.', '{' and '($', and clears after any other
+  significant token; strings and comments are transparent.  The
+  word must be exactly if, while or for (bounded - if: is a
+  keyword selector, fifo and forbid are identifiers) and the next
+  significant character must be '('.  if, while and for are not
+  reserved words (2.A.12 lists the real ones), so 'obj if (x)
+  {y}' mid-expression and 'var if integer.' keep their 1984
+  meaning; a tight '($' right after the construct's '(' is
+  rejected too - the statement is then 1984 text ('if ($ x $)
+  ...' still parses) and must not be rewritten.
+
+  VALIDATE-THEN-COMMIT.  A construct is fully validated (headers
+  matched by depth counting, bodies matched by block counting
+  with either closer aliasing either opener, else arms checked)
+  before it is emitted; any failure rolls the output back to the
+  mark and the original text passes through untouched, so the
+  parser reports the error in the source the user actually wrote.
+  A rewritten construct is one statement: the desugarer appends
+  the terminating ';' (even before a closing $) or } - sexpression
+  demands it), and inside a C-style body the same rule supplies
+  the ';' a C writer omits after the last statement.
+
+  NON-ASCII IS OWNED HERE.  The lexer cannot see it: ch is a
+  signed char and alpha() indexes _ctype_[1+(c)], so a UTF-8 lead
+  byte (0xCE of sigma, say) indexes before the table.  The
+  desugarer's own word scanner therefore treats every byte >=
+  0x80 as an identifier character (it never feeds the ctype
+  macros a negative byte): such bytes copy verbatim, never act as
+  delimiters, and never match a trigger word.  This is the seam
+  the sigma/pi quantifier notation (ROADMAP Phase 1 item 9,
+  second slice) will use - consumed here, emitted as ASCII.
+
+  WHY A DESUGARER AND NOT A GRAMMAR CHANGE: one canonical core
+  form.  The compiler (Phase 3) and the representation selector
+  (Phase 6) analyze whileTrue:-plus-blocks no matter which
+  surface produced it; surface syntax stays pluggable and every
+  future surface form is one rewrite rule instead of a grammar
+  change.  And the parity gate - each C-style form compiled in
+  the same method as its literal base-Dale expansion and the
+  results compared - pins the rewrite to exactly the base
+  semantics.
+
+  Verified by tests/CStyleTest.d (24/24): all branch and chain
+  forms, condition evaluated once (a side-effecting condition
+  prints exactly once), both body forms ({} and ($ $)), missing-
+  semicolon statement boundaries on both sides of a construct,
+  compound operators untouched, zero-pass while, if inside while,
+  for variants (= and <- headers, empty init, ++ increment,
+  multi-line header, empty condition with a return exit), nested
+  for-in-for and if-in-for, string and comment protection,
+  boundary identifiers (if, whilex, forbid, if:) - three parity
+  MATCHes (while, for, nested for vs their base forms).  Gate
+  21/21; every pre-existing golden byte-stable (the pass-through
+  guarantee is structural: a file with no statement-position
+  if/while/for keeps its original stream).
+
+
   2.B  Improvement Opportunities
   -------------------------------
 
@@ -1435,6 +1594,9 @@
      Source text
          |
          v
+     [Desugarer]     -- optional statement-position C-style
+         |              if/while/for rewrite (2.A.21); passes the
+         v              file through untouched when unused
      [Preprocessor]  -- diphthong expansion, comment stripping
          |
          v
@@ -1452,6 +1614,16 @@
   at a time in a read-eval-print loop: class definitions are stored
   in the symbol table, and top-level expressions are evaluated
   immediately.
+
+  The desugarer (desugar.c) runs at the fopen of every source file
+  and every #include: it reads the whole file, rewrites
+  statement-position C-style control flow into base-Dale text, and
+  swaps the stream only when something changed - a file without
+  those constructs keeps its original bytes, which is what keeps
+  regression goldens stable.  Its target forms are only things the
+  1984 language already had: braces as blocks (2.A.19) and the
+  evaluator's ifTrue:/ifFalse:/whileTrue: built-ins (2.A.5); the
+  parser and evaluator never know the surface syntax existed.
 
   After processing all input, the interpreter calls ersum() to
   report error counts, and dump() to print the symbol table when
@@ -2019,9 +2191,10 @@
      main(argc, argv)
         - Initialize the symbol table and diphthongs.
         - Register all d* symbol pointers via add().
-        - For each command-line argument: open file, call parse(),
-          call ersum(), call dump() when DumpFlag is set.
-        - If no arguments, read from stdin.
+        - For each command-line argument: open file, desugar the
+          stream via dsOpen() (2.A.21; -nodesugar skips it), call
+          parse(), call ersum(), call dump() when DumpFlag is set.
+        - If no arguments, read from stdin (never desugared).
 
 
   4.3  dale1.c -- Parser Top Level
@@ -2221,7 +2394,69 @@
         - Read the next line from the input file into line[].
 
 
-  4.9  eval.c -- Evaluator
+  4.9  desugar.c -- C-Style Control-Flow Desugarer (2.A.21)
+  -------------------------------
+
+  Runs at the fopen of every source file and #include (dsOpen is
+  called from dale.c main and preproc.c doinclude), whole-file,
+  ahead of the preprocessor and lexer.  Copies text byte-identical
+  except at validated statement-position if/while/for constructs,
+  which it rewrites into base-Dale text (the targets and rules are
+  2.A.21; the surface syntax is 1.2.10).
+
+  Global variable:
+     DesugarOn         -- FALSE with -nodesugar
+
+  Functions:
+     dsOpen(f)
+        - The hook: read f, rewrite, return the stream to read
+          (f rewound when unchanged; a tmpfile() otherwise).
+
+     dsReadAll(f)
+        - The whole file in one NUL-terminated buffer.
+
+     dsScan(p, stmt, inC)
+        - The pass: copy verbatim, maintain the statement-position
+          state (TRUE after ';', '.', '{', '($' and at region
+          start), dispatch trigger words to the construct
+          handlers, and under inC rewrite a standalone '=' to
+          '<-' (compound operators excluded by neighbor check).
+
+     dsIf(p), dsWhile(p), dsFor(p)
+        - The construct handlers: validate the whole construct
+          (paren-depth header match, block-depth body match with
+          aliasing closers, else arms), emit the rewrite, roll
+          the output back on any failure so the parser reports
+          the original text.
+
+     dsBody(i1, i2)
+        - A construct body's interior, recursively desugared and
+          terminated with ';'.
+
+     dsRegion(s, stmt, inC)
+        - Run dsScan over a copied region into a fresh buffer.
+
+     ensureStmtEnd(p)
+        - Append the statement ';' after a construct unless the
+          source already provides it.
+
+     dsCondOK(q), dsBlock(...), forHeader(...), parenEnd(p),
+     blockMatch(p), skipPast(p), nextNonspace(p)
+        - Validation helpers: condition shapes, block interiors,
+          for-header splitting, depth matching, literal skipping,
+          significant-character scanning.
+
+     dsWordStart(c), dsWordChar(c)
+        - Word scanning that treats bytes >= 0x80 as identifier
+          characters (UTF-8 is owned here; the ctype macros never
+          see a negative byte).
+
+     dsRoll(mark), dsGrow(...), dsEmit(c), dsEmitN(a,b),
+     dsEmitStr(s), dsEmitNum(n), dsStrDup(a,b), dsSlice(a,b)
+        - Output buffer, rollback, and slice helpers.
+
+
+  4.10  eval.c -- Evaluator
   -------------------------
 
   Functions:
@@ -2246,7 +2481,7 @@
           Return the template and set rtnblock to the code block.
 
 
-  4.10  daleprm.c -- Primitive Functions
+  4.11  daleprm.c -- Primitive Functions
   ---------------------------------------
 
   Functions (each receives OBJPTR *parameters[]):
@@ -2274,7 +2509,7 @@
      dumpend(parameters)   -- set DumpFlag (dump at end of run)
 
 
-  4.11  objprim.c -- Object Allocation
+  4.12  objprim.c -- Object Allocation
   -------------------------------------
 
   Functions:
@@ -2291,7 +2526,7 @@
         -- NULL-safe.
 
 
-  4.12  symtbl.c -- Symbol Table Interface
+  4.13  symtbl.c -- Symbol Table Interface
   -----------------------------------------
 
   Functions:
@@ -2303,7 +2538,7 @@
            new entry and return it.
 
 
-  4.13  hash.c -- Hash Table Implementation
+  4.14  hash.c -- Hash Table Implementation
   ------------------------------------------
 
   Functions:
@@ -2321,7 +2556,7 @@
         -- initialize hash table with given size.
 
 
-  4.14  dump.c -- Symbol Table Dump
+  4.15  dump.c -- Symbol Table Dump
   ----------------------------------
 
   Functions:
@@ -2341,7 +2576,7 @@
         -- print indentation spaces.
 
 
-  4.15  make.c -- Object Constructors
+  4.16  make.c -- Object Constructors
   ------------------------------------
 
   Functions:
@@ -2365,7 +2600,7 @@
      MkCode()                          -- stub
 
 
-  4.16  xtdio.c -- Extended I/O
+  4.17  xtdio.c -- Extended I/O
   ------------------------------
 
   Functions:
@@ -2376,7 +2611,7 @@
      reverse(s)                     -- reverse string in place
 
 
-  4.17  ctype.c -- Character Classification Table
+  4.18  ctype.c -- Character Classification Table
   ------------------------------------------------
 
   Data:
@@ -2387,7 +2622,7 @@
   No functions (data only).
 
 
-  4.18  lists.h -- Linked List Definitions
+  4.19  lists.h -- Linked List Definitions
   -----------------------------------------
 
   Types:
@@ -2411,7 +2646,7 @@
      FreeInstance(ptr)      -- free a list node
 
 
-  4.19  expr.c -- Expression Helpers
+  4.20  expr.c -- Expression Helpers
   -----------------------------------
 
   Currently contains only a comment.  ExprToList() is defined as
@@ -2419,7 +2654,7 @@
   use and is compiled into the interpreter to satisfy the linker.
 
 
-  4.20  hash.h -- Hash Table Constants
+  4.21  hash.h -- Hash Table Constants
   -------------------------------------
 
   Defines:
@@ -2434,7 +2669,7 @@
   Also contains an ASCII diagram of the hash table structure.
 
 
-  4.21  test.c -- Unit Tests for lists.h
+  4.22  test.c -- Unit Tests for lists.h
   ---------------------------------------
 
   A standalone test program that stubs out the Dale runtime
@@ -2444,7 +2679,7 @@
   forward/backward traversal.  Built via "make test_lists".
 
 
-  4.22  Test Files (tests/ directory)
+  4.23  Test Files (tests/ directory)
   ------------------------------------
 
   SimpleTest.d      -- 15-test suite covering arithmetic, comparison,
@@ -2453,6 +2688,13 @@
                        (integer, boolean, string, object, _block,
                        _address, sys) with primitive bindings, then
                        test classes that exercise each feature.
+  CStyleTest.d      -- 24-test suite for the C-style control-flow
+                       surface syntax (1.2.10, 2.A.21): every
+                       computational form paired with its literal
+                       base-Dale expansion (the parity gate),
+                       plus trigger-safety, protection and boundary
+                       cases.
+  basedefs.d        -- the base class definitions, for #include.
   hello.d           -- Minimal "Hello World" program.
   minimal.d         -- Minimal class definition (integer with +,-,*,/).
   minimal_test.d    -- Minimal test with object, integer, print.
@@ -2462,8 +2704,13 @@
                        goto, iftrue:).
   tmptest.d         -- Indexed list class definitions.
 
+  The maintained regression suites (21 as of the 2.A.21 change -
+  one per language feature) and their goldens in expected/ are
+  enumerated and run by run_tests.sh at the repo root; the files
+  above marked as 1984-era scratch are not part of that gate.
 
-  4.23  File Dependency Graph
+
+  4.24  File Dependency Graph
   ----------------------------
 
   dale.h is included by every .c file.
@@ -2475,7 +2722,8 @@
 
   dale.o    -> dale1.o (parse), dump.o (dump), hash.o (init_table),
                symtbl.o (add), make.o (all Mk* functions),
-               objprim.o (NewInstance), xtdio.o (getarg, normalize)
+               objprim.o (NewInstance), xtdio.o (getarg, normalize),
+               desugar.o (dsOpen, the source-file hook)
 
   dale1.o   -> dale2.o (dalestatement, expression),
                dale3.o (via dale2.o), preproc.o (blanks, match)
@@ -2515,7 +2763,11 @@
   hash.o    -> objprim.o (NewInstance, memfault),
                string.h (strcpy, strlen)
 
-  preproc.o -> (self-contained, uses dale.h macros)
+  preproc.o -> (self-contained, uses dale.h macros),
+               desugar.o (dsOpen, called at every #include fopen)
+
+  desugar.o -> (self-contained, uses dale.h macros; dsOpen is
+               called from dale.o main and preproc.o doinclude)
 
   lex.o     -> (self-contained, uses _ctype_ table from ctype.c)
 
@@ -2532,8 +2784,9 @@
   This manual was generated from direct reading of the Dale
   interpreter source code (all .c and .h files in the code/
   directory) and from the test files in the tests/ directory.
-  It reflects the state of the code as of November 2026,
+  It reflects the state of the code as of January 2027,
   including the 64-bit port and restoration work, C-like
   operator precedence, the machine architecture profile and
-  machine-width integers (2.A.15), and the bitwise and shift
-  operators (2.A.16).
+  machine-width integers (2.A.15), the bitwise and shift
+  operators (2.A.16), real numbers (2.A.20) and the C-style
+  control-flow desugarer (2.A.21).
